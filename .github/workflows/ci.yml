@@ -68,13 +68,10 @@ jobs:
       working-directory: ./backend
       env:
         DATABASE_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
-        INFERENCE_ENGINE: mock
       run: python -m alembic upgrade head
 
     - name: Verify deterministic API contracts
       working-directory: ./backend
-      env:
-        INFERENCE_ENGINE: mock
       run: |
         python -m scripts.export_openapi
         git diff --exit-code -- ../contracts/openapi.json
@@ -84,7 +81,6 @@ jobs:
       env:
         DATABASE_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
         LLMFORGE_TEST_POSTGRES_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
-        INFERENCE_ENGINE: mock
       run: |
         python -m scripts.check_migrations
         python -m scripts.check_postgres
@@ -94,8 +90,6 @@ jobs:
       env:
         DATABASE_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
         LLMFORGE_TEST_POSTGRES_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
-        INFERENCE_ENGINE: mock
-        DEMO_MODE: true
       run: |
         pytest -v tests/
 
@@ -103,8 +97,6 @@ jobs:
       working-directory: ./backend
       env:
         DATABASE_URL: postgresql+asyncpg://llmforge:llmforge_password@localhost:5432/llmforge_test
-        INFERENCE_ENGINE: mock
-        DEMO_MODE: true
       run: |
         uvicorn app.main:app --host 127.0.0.1 --port 8000 &
         server_pid=$!

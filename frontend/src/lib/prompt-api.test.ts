@@ -4,7 +4,7 @@ import {
   promptDraftVariables,
   parsePromptConfig,
   canonicalJSON,
-} from "./prompt-api";
+} from "@/features/prompts/api/prompt-api";
 describe("template variable inputs", () => {
   it("collects chat variables across role-separated messages", () => {
     expect(

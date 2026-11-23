@@ -10,7 +10,6 @@ vi.mock("next/link", () => ({ default: ({ children, href }: { children: ReactNod
 vi.mock("@/components/experiments/attempt-selector", () => ({ AttemptSelector: () => null }));
 vi.mock("@/components/experiments/experiment-detail-sections", () => ({ ExperimentProfileDashboard: () => null, ExperimentResultsDashboard: () => null }));
 vi.mock("@/components/ui/RegressionPanel", () => ({ RegressionPanel: () => null }));
-vi.mock("@/components/ui/RoutingPanel", () => ({ RoutingPanel: () => null }));
 
 function fixture(status: string, baseline: boolean) {
   return { id: "baseline-review", name: "Pinned historical attempt", status, is_baseline: baseline,

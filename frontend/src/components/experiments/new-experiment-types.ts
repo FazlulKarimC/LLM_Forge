@@ -12,14 +12,8 @@ export type ExperimentBuilderFormData = {
   rag_top_k: number;
   agent_max_iterations: number;
   agent_tools: string[];
-  enable_batching: boolean;
-  batch_size: number;
   enable_caching: boolean;
   cache_max_size: number;
-  routing_policy: "fallback_chain" | "cheapest_first" | "fastest_first" | "adaptive";
-  routing_epsilon: number;
-  routing_exploration_window: number;
-  routing_strict_comparison: boolean;
   enable_regression: boolean;
   regression_accuracy_min_delta: number;
   regression_f1_min_delta: number;

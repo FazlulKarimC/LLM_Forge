@@ -30,11 +30,7 @@ tenacity>=8.2.0
 typing-extensions>=4.8.0
 regex>=2024.11.6
 
-# --- Background Tasks (RQ + Upstash Redis) ---
-rq>=1.16.0
-redis>=5.0.0
-
-# --- RAG Pipeline (lightweight — all models via HF API) ---
+# --- RAG Pipeline (local-only when RAG_ENABLED=true) ---
 qdrant-client>=1.7.0
 rank-bm25>=0.2.2
 

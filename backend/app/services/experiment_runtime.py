@@ -103,17 +103,12 @@ class ExperimentRuntimeBuilder:
 
         wall_start = _time.perf_counter()
         opt_config = experiment_response.config.optimization or OptimizationConfig()
-        # Persist each hosted response before issuing another call, even when a
-        # historical/draft configuration requested concurrent batches.
-        opt_config = opt_config.model_copy(update={"batch_size": 1})
         cache = PromptCache(max_size=opt_config.cache_max_size) if opt_config.enable_caching else None
         profiler = ProfilerContext(enabled=opt_config.enable_profiling)
         opt_report = OptimizationReport()
 
         logger.info(
-            "[EXECUTE] Optimization: batching=%s (size=%s), caching=%s, profiling=%s",
-            opt_config.enable_batching,
-            opt_config.batch_size,
+            "[EXECUTE] Optimization: caching=%s, profiling=%s",
             opt_config.enable_caching,
             opt_config.enable_profiling,
         )
@@ -134,18 +129,14 @@ class ExperimentRuntimeBuilder:
         engine, engine_type = create_inference_engine(
             model_name=model_name,
             provider_value=provider_value,
-            routing_config=experiment_response.config.routing,
             custom_base_url=custom_base_url,
             custom_api_key=custom_api_key,
-            default_engine=settings.INFERENCE_ENGINE,
         )
 
         if engine_type == "mock":
             logger.info("[EXECUTE] Auto-detected mock model '%s', using MockEngine", model_name)
         elif engine_type == "custom":
             logger.info("[EXECUTE] Custom base URL detected, using OpenAIEngine")
-        elif engine_type == "auto (router)" and hasattr(engine, "_engines"):
-            logger.info("[EXECUTE] Router initialized with %d providers", len(engine._engines))
 
         logger.info("[EXECUTE] Engine type: %s", engine_type)
         engine.load_model(model_name)
@@ -307,7 +298,6 @@ class ExperimentRuntimeBuilder:
         max_tokens: int,
         examples,
         use_rag: bool,
-        use_batching: bool,
         opt_config: OptimizationConfig,
     ) -> None:
         """Persist the effective settings that actually governed this attempt."""
@@ -324,19 +314,17 @@ class ExperimentRuntimeBuilder:
             "top_k": gen_config.top_k,
             "seed": gen_config.seed,
         }
-        routing_config = experiment_response.config.routing
         provider = experiment_response.config.provider.value if experiment_response.config.provider else "auto"
         effective_execution, effective_manifest_hash = build_effective_execution_manifest_entry(
             attempt=current_attempt,
             engine_type=engine_type,
             provider=provider,
-            routing_config=routing_config,
             configured_hyperparameters=configured_hp,
             effective_hyperparameters=effective_hp,
             dataset_hash=cast(Optional[str], exp_obj.dataset_hash),
             sample_ids=cast(Optional[list], exp_obj.sample_ids),
             sample_count=len(examples),
-            execution_mode="batched" if use_batching and not use_rag else "sequential",
+            execution_mode="sequential",
             rag_enabled=use_rag,
             optimization=opt_config,
             execution_budget={

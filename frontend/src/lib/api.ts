@@ -33,13 +33,11 @@ import type {
     Metrics,
     ModelOption,
     ProfileData,
-    ProviderStats,
     ReadinessStatus,
     RegressionReport,
     RunGridSummary,
     RunSummary,
     StatisticalComparison,
-    SyntheticDataResult,
 } from "@/lib/api-types";
 import type { components } from "@/lib/generated/api-schema";
 
@@ -359,33 +357,6 @@ export async function runLLMJudge(
 }
 
 /**
- * Generate synthetic QA pairs from knowledge base (P2 #14).
- * Uses extended timeout since this calls external LLM APIs.
- */
-export async function generateSyntheticData(
-    pairsPerChunk: number = 3,
-    maxChunks: number = 10,
-    seed?: number,
-): Promise<SyntheticDataResult> {
-    const params = new URLSearchParams({
-        pairs_per_chunk: String(pairsPerChunk),
-        max_chunks: String(maxChunks),
-    });
-    if (seed !== undefined) params.set('seed', String(seed));
-
-    const url = `${API_BASE_URL}/results/synthetic/generate?${params}`;
-    const response = await fetchWithHandling(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-    }, {
-        timeoutMs: UNSAFE_METHOD_TIMEOUT_MS,
-        maxRetries: 0,
-    });
-    const job = await response.json() as QueuedBackgroundJob;
-    return waitForBackgroundJob<SyntheticDataResult>(job.job_id);
-}
-
-/**
  * Pin an experiment as the baseline for its lineage.
  */
 export async function setBaseline(experimentId: string): Promise<Experiment> {
@@ -418,13 +389,6 @@ export async function rerunRegression(experimentId: string, baselineId?: string)
     return fetchAPI<RegressionReport>(`/results/${experimentId}/regression/rerun${params}`, {
         method: 'POST',
     });
-}
-
-/**
- * Get routing telemetry (per-provider stats) for an experiment.
- */
-export async function getRoutingTelemetry(experimentId: string, options: RequestInit = {}, attempt?: number): Promise<Record<string, ProviderStats>> {
-    return fetchAPI<Record<string, ProviderStats>>(`/results/${experimentId}/routing${attempt === undefined ? "" : `?attempt=${attempt}`}`, options);
 }
 
 export type BenchmarkAttempt = components["schemas"]["BenchmarkAttemptSummary"];

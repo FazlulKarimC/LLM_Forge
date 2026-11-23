@@ -2,7 +2,7 @@
 import asyncio
 import copy
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
@@ -14,6 +14,7 @@ from app.models.result import Result
 from app.models.run import Run
 from app.services.experiment_service import ExperimentService
 from app.services.experiment_runner import ExperimentRunExecutor, case_metadata, cached_usage
+from app.services.experiment_runtime import ExperimentRuntimeBuilder
 from app.services.metrics_service import MetricsService
 from app.services.regression_service import RegressionService
 from app.services.statistical_service import StatisticalService
@@ -26,10 +27,14 @@ from tests.support import bootstrap, login
 async def execute(sessions, identity, engine=None):
     async with sessions() as db:
         service = ExperimentService(db)
-        service._initialize_engine = lambda *args, **kwargs: (engine or FakeEngine(), "mock")
         attempt = await service.queue_for_execution(identity)
         await db.commit()
-        await service.execute(identity, require_queued=True, expected_attempt=attempt)
+        with patch.object(
+            ExperimentRuntimeBuilder,
+            "initialize_engine",
+            return_value=(engine or FakeEngine(), "mock"),
+        ):
+            await service.execute(identity, require_queued=True, expected_attempt=attempt)
         return attempt
 
 
@@ -284,12 +289,12 @@ async def test_project_retention_cap_and_pinned_report_references(api, monkeypat
     # The stored regression still references baseline attempt 1 after unpinning.
     assert (await client.delete(f"/api/v1/results/{baseline}/attempts/1?exported=true", headers=headers)).status_code == 409
     monkeypatch.setattr("app.services.benchmark_retention.MAX_PROJECT_ATTEMPTS", 2)
-    dispatch = AsyncMock()
-    monkeypatch.setattr("app.core.task_dispatch.dispatch_experiment", dispatch)
+    inline_mock = AsyncMock()
+    monkeypatch.setattr("app.api.experiments._execute_inline", inline_mock)
     draft = await create_benchmark(client, headers)
     blocked = await client.post(f"/api/v1/experiments/{draft}/run", headers=headers)
     assert blocked.status_code == 409 and "retention" in blocked.text
-    dispatch.assert_not_awaited()
+    inline_mock.assert_not_awaited()
     assert (await client.delete(f"/api/v1/results/{candidate}/attempts/1?exported=true", headers=headers)).status_code == 200
     async with sessions() as db:
         service = ExperimentService(db)
@@ -320,30 +325,6 @@ async def test_concurrent_pin_blocks_purge_until_reference_is_committed(api, mon
             if not purge.done():
                 purge.cancel()
                 await asyncio.gather(purge, return_exceptions=True)
-
-
-@pytest.mark.asyncio
-async def test_idle_runner_reconciles_once_then_waits_without_database_polling(monkeypatch):
-    from app.services.evaluation_runner import EvaluationRunner
-    reconcile = AsyncMock(return_value=[])
-    monkeypatch.setattr("app.services.evaluation_runner.repository.reconcile", reconcile)
-    class Session:
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): pass
-    monkeypatch.setattr("app.services.evaluation_runner.async_session_maker", Session)
-    runner = EvaluationRunner()
-    runner.tick = AsyncMock()
-    await runner.start()
-    await asyncio.sleep(.02)
-    assert runner.health() == "idle"
-    reconcile.assert_awaited_once()
-    runner.tick.assert_not_awaited()
-    runner.wakeup.set()
-    await asyncio.sleep(.02)
-    runner.tick.assert_awaited_once()
-    await asyncio.sleep(.02)
-    runner.tick.assert_awaited_once()
-    await runner.stop()
 
 
 def test_database_urls_fail_closed_and_preserve_explicit_options():

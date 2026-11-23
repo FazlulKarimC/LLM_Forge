@@ -218,9 +218,12 @@ async def test_version_promotion_rollback_and_sdk_cache(api):
             json={"template_text": "blocked"},
         )
     ).status_code == 409
-    assert (await client.get(f"/api/v1/prompts/{first['id']}", headers=headers)).json()[
-        "template_text"
-    ] == first["template_text"]
+    versions = (
+        await client.get(
+            f"/api/v1/prompt-library/{prompt['id']}/versions", headers=headers
+        )
+    ).json()
+    assert versions[-1]["template_text"] == first["template_text"]
     await client.patch(
         f"/api/v1/prompt-library/{prompt['id']}",
         headers=headers,

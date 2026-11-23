@@ -1,6 +1,5 @@
 """Shared helpers for results API routers."""
 
-import json
 from typing import List
 from uuid import UUID
 
@@ -119,26 +118,6 @@ async def save_llm_judge_result(db: AsyncSession, experiment_id: UUID, result: d
     await db.commit()
 
 
-def load_knowledge_base_chunks(max_chunks: int) -> List[str]:
-    """Load a bounded subset of knowledge-base chunks for synthetic generation."""
-    from app.core.config import settings
-    from app.services.rag_service import ChunkingService
-
-    try:
-        articles_path = settings.data_dir / "knowledge_base" / "articles.json"
-        with articles_path.open("r", encoding="utf-8") as f:
-            articles = json.load(f)
-        chunk_objects = ChunkingService.chunk_articles(articles)
-        chunks = [chunk.text for chunk in chunk_objects[: max_chunks * 2]]
-    except Exception as exc:  # pragma: no cover - surfaced through API response
-        raise RuntimeError(f"Failed to load knowledge base: {str(exc)[:200]}") from exc
-
-    if not chunks:
-        raise LookupError("No knowledge base chunks found")
-
-    return chunks
-
-
 async def run_llm_judge_job(job_id: str, experiment_id: UUID, sample_size: int, attempt=None) -> None:
     """Execute judge evaluation as best-effort in-process background work."""
     import logging
@@ -166,42 +145,4 @@ async def run_llm_judge_job(job_id: str, experiment_id: UUID, sample_size: int, 
         from app.services.benchmark_execution import release_execution
         async with async_session_maker() as session:
             await release_execution(session, kind="llm_judge", resource_id=job_id)
-            await session.commit()
-
-
-async def run_synthetic_generation_job(
-    job_id: str,
-    pairs_per_chunk: int,
-    max_chunks: int,
-    seed: int | None,
-) -> None:
-    """Execute synthetic dataset generation as best-effort in-process background work."""
-    import logging
-
-    from app.services.synthetic_data_service import SyntheticDatasetService
-
-    logger = logging.getLogger(__name__)
-    await mark_job_running(job_id)
-
-    try:
-        from app.services.benchmark_execution import BudgetedEngine, execution_deadline
-        async with async_session_maker() as session:
-            deadline = await execution_deadline(session, kind="synthetic_generation", resource_id=job_id)
-        chunks = load_knowledge_base_chunks(max_chunks)
-        synth = SyntheticDatasetService()
-        result = await synth.generate_from_chunks(
-            chunks=chunks,
-            pairs_per_chunk=pairs_per_chunk,
-            max_chunks=max_chunks,
-            seed=seed,
-            budget=lambda engine: BudgetedEngine(engine, deadline_at=deadline),
-        )
-        await mark_job_completed(job_id, result)
-    except Exception as exc:  # pragma: no cover - best-effort background execution
-        logger.error("Synthetic generation failed: exception_type=%s", type(exc).__name__)
-        await mark_job_failed(job_id, "Synthetic generation failed")
-    finally:
-        from app.services.benchmark_execution import release_execution
-        async with async_session_maker() as session:
-            await release_execution(session, kind="synthetic_generation", resource_id=job_id)
             await session.commit()

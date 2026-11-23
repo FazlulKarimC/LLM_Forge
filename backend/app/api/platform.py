@@ -68,6 +68,7 @@ async def capabilities():
             call_timeout_seconds=settings.BENCHMARK_CALL_TIMEOUT_SECONDS,
             react_max_samples=settings.BENCHMARK_REACT_MAX_SAMPLES,
             react_max_iterations=settings.BENCHMARK_REACT_MAX_ITERATIONS,
+            rag_enabled=settings.RAG_ENABLED,
             dataset_counts=benchmark_dataset_counts(),
         ),
     )

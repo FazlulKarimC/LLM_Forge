@@ -9,7 +9,7 @@ import {
   type Provider,
   type PlaygroundResult,
   type VersionDraft,
-} from "@/lib/prompt-api";
+} from "../api/prompt-api";
 import { SectionHeading } from "@/components/ui/primitives";
 import { ErrorMessage, errorText, inputClass, panelClass } from "./prompt-ui";
 type Target = { id: number; provider: Provider; model: string; key: string };

@@ -1,7 +1,7 @@
 "use client";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { scopedKey } from "@/features/shared/query-keys";
-import { getVersions, type Prompt } from "@/lib/prompt-api";
+import { getVersions, type Prompt } from "../api/prompt-api";
 export function usePromptVersions(prompt: Prompt | null) {
   const versions = useInfiniteQuery({
     queryKey: scopedKey(["prompt-versions", prompt?.id]),

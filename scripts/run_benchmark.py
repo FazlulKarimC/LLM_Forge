@@ -38,31 +38,10 @@ METHODS = ["naive", "cot"]
 
 OPTIMIZATION_CONFIGS = {
     "baseline": {
-        "enable_batching": False,
-        "enable_caching": False,
-        "enable_profiling": True,
-    },
-    "batched_4": {
-        "enable_batching": True,
-        "batch_size": 4,
-        "enable_caching": False,
-        "enable_profiling": True,
-    },
-    "batched_8": {
-        "enable_batching": True,
-        "batch_size": 8,
         "enable_caching": False,
         "enable_profiling": True,
     },
     "cached": {
-        "enable_batching": False,
-        "enable_caching": True,
-        "cache_max_size": 256,
-        "enable_profiling": True,
-    },
-    "batched_8_cached": {
-        "enable_batching": True,
-        "batch_size": 8,
         "enable_caching": True,
         "cache_max_size": 256,
         "enable_profiling": True,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatMessage } from "@/lib/prompt-api";
+import type { ChatMessage } from "../api/prompt-api";
 import { inputClass } from "./prompt-ui";
 
 export function ChatEditor({

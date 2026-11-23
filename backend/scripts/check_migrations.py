@@ -62,7 +62,7 @@ async def main():
                     await connection.scalar(
                         text(f'SELECT version_num FROM "{schema}".alembic_version')
                     )
-                    == "r1s2t3u4v5w6"
+                    == "s2t3u4v5w6x7"
                 )
                 assert (
                     await connection.scalar(
@@ -73,6 +73,30 @@ async def main():
                 assert await connection.scalar(
                     text(f'SELECT count(*) FROM "{schema}".benchmark_reservations')
                 ) == 0
+                assert await connection.scalar(
+                    text(f'SELECT count(*) FROM "{schema}".evaluation_runs')
+                ) == 0
+                assert await connection.scalar(
+                    text(f'SELECT count(*) FROM "{schema}".evaluation_case_results')
+                ) == 0
+                for dropped in (
+                    "evaluation_scores",
+                    "evaluator_versions",
+                    "evaluators",
+                    "evaluation_checkpoints",
+                    "evaluation_executions",
+                    "dataset_revisions",
+                    "evaluation_datasets",
+                    "worker_heartbeats",
+                ):
+                    exists = await connection.scalar(
+                        text(
+                            "SELECT count(*) FROM information_schema.tables "
+                            "WHERE table_schema = :schema AND table_name = :table"
+                        ),
+                        {"schema": schema, "table": dropped},
+                    )
+                    assert exists == 0, f"Expected table {dropped} to be dropped"
                 print(
                     "Migration chain passed in a disposable schema; transaction rolled back."
                 )

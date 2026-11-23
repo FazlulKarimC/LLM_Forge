@@ -13,13 +13,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.api import experiments, results, health
-from app.api import prompts as prompts_api
 from app.api import workspaces
 from app.api import prompt_library, project_keys, sdk_prompts
-from app.api import datasets, evaluations
-from app.api import evaluators
+from app.api import evaluations
 from app.api import sdk_evaluations
-from app.api import demo
 from app.api import platform
 from app.core.tenancy import get_project_context
 from app.core.middleware import RequestContextMiddleware
@@ -72,33 +69,16 @@ async def lifespan(app: FastAPI):
     """
     # Startup
     logger.info("Starting %s v%s (env=%s)", settings.PROJECT_NAME, settings.VERSION, settings.ENVIRONMENT)
-    logger.info("Inference engine: %s", settings.INFERENCE_ENGINE)
-    logger.info("Queue backend mode: %s", settings.QUEUE_BACKEND_MODE)
+    logger.info("RAG enabled: %s", settings.RAG_ENABLED)
     logger.info("Data directory: %s", settings.data_dir)
 
     # Preflight checks
-    if settings.ENVIRONMENT != "development":
-        if not settings.DATABASE_URL:
-            logger.error("DATABASE_URL is not set — database operations will fail")
-        if not settings.REDIS_URL:
-            logger.warning("REDIS_URL is not set — experiments will use inline execution")
-
-    # Warn if HF_TOKEN is missing when HF API inference is expected
-    if settings.INFERENCE_ENGINE == "hf_api" and not settings.HF_TOKEN:
-        logger.warning(
-            "HF_TOKEN is not set but INFERENCE_ENGINE=hf_api. "
-            "All inference calls will fail. Set HF_TOKEN in your environment."
-        )
+    if settings.ENVIRONMENT != "development" and not settings.DATABASE_URL:
+        logger.error("DATABASE_URL is not set — database operations will fail")
 
     logger.info("CORS allowed origins: %s", settings.cors_origins_list)
 
-    from app.services.evaluation_runner import runner
-    await runner.start()
-    app.state.evaluation_runner = runner
-    try:
-        yield
-    finally:
-        await runner.stop()
+    yield
 
     # Shutdown
     logger.info("Shutting down...")
@@ -145,9 +125,7 @@ def create_application() -> FastAPI:
     
     # Register routers
     app.include_router(sdk_evaluations.router, prefix=f"{settings.API_V1_PREFIX}/sdk/evaluations")
-    app.include_router(datasets.router, prefix=f"{settings.API_V1_PREFIX}/datasets", dependencies=[Depends(get_project_context)])
     app.include_router(evaluations.router, prefix=f"{settings.API_V1_PREFIX}/evaluations", dependencies=[Depends(get_project_context)])
-    app.include_router(evaluators.router, prefix=f"{settings.API_V1_PREFIX}/evaluators", dependencies=[Depends(get_project_context)])
     app.include_router(prompt_library.router, prefix=f"{settings.API_V1_PREFIX}/prompt-library", dependencies=[Depends(get_project_context)])
     app.include_router(project_keys.router, prefix=f"{settings.API_V1_PREFIX}/project-keys", dependencies=[Depends(get_project_context)])
     app.include_router(sdk_prompts.router, prefix=f"{settings.API_V1_PREFIX}/sdk/prompts")
@@ -165,15 +143,8 @@ def create_application() -> FastAPI:
         tags=["Results"],
         dependencies=[Depends(get_project_context)],
     )
-    app.include_router(
-        prompts_api.router,
-        prefix=f"{settings.API_V1_PREFIX}/prompts",
-        tags=["Prompts"],
-        dependencies=[Depends(get_project_context)],
-    )
     
     app.include_router(workspaces.router, prefix=f"{settings.API_V1_PREFIX}/workspaces")
-    app.include_router(demo.router, prefix=f"{settings.API_V1_PREFIX}/demo", dependencies=[Depends(get_project_context)])
     return app
 
 

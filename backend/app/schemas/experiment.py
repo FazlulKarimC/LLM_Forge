@@ -54,7 +54,7 @@ class RetrievalMethod(str, Enum):
 
 class InferenceProvider(str, Enum):
     """Supported inference providers."""
-    AUTO = "auto"              # Router picks best available
+    AUTO = "auto"              # First configured adapter (HF -> OpenRouter -> Groq)
     HF_API = "hf_api"          # HuggingFace Inference API
     OPENROUTER = "openrouter"  # OpenRouter (free models)
     GROQ = "groq"              # Groq (fast, rate-limited)
@@ -144,19 +144,7 @@ class AgentConfig(BaseModel):
 
 
 class OptimizationConfig(BaseModel):
-    """
-    Inference optimization settings (Phase 8).
-    
-    Controls batching, caching, and profiling for experiment execution.
-    """
-    enable_batching: bool = Field(
-        default=False,
-        description="Batch prompts into concurrent API calls"
-    )
-    batch_size: int = Field(
-        default=1, ge=1, le=32,
-        description="Number of prompts per batch"
-    )
+    """Inference optimization settings (caching and profiling)."""
     enable_caching: bool = Field(
         default=False,
         description="LRU cache for identical prompts"
@@ -309,9 +297,6 @@ class ExperimentConfig(BaseModel):
     # Regression gate thresholds
     regression: Optional[RegressionConfig] = None
 
-    # Routing policy (Phase: Adaptive Router)
-    routing: Optional['RoutingConfig'] = None
-
     # Prompt lineage tracking
     prompt_version_id: Optional[UUID] = Field(
         default=None,
@@ -417,33 +402,6 @@ class ExperimentSlimListResponse(BaseModel):
     experiments: List[ExperimentListItem]
     skip: int
     limit: int
-
-
-class RoutingConfig(BaseModel):
-    """Adaptive router configuration."""
-    policy: str = Field(
-        default="fallback_chain",
-        description="Routing policy: fallback_chain, cheapest_first, fastest_first, adaptive"
-    )
-    epsilon: float = Field(
-        default=0.15, ge=0.0, le=1.0,
-        description="Exploration rate for adaptive (epsilon-greedy) policy"
-    )
-    exploration_window: int = Field(
-        default=10, ge=1, le=50,
-        description="Number of initial requests to round-robin before exploiting"
-    )
-    strict_comparison: bool = Field(
-        default=True,
-        description=(
-            "When true, provider='auto' pins the first available provider and "
-            "does not fall back across providers inside the scored run."
-        ),
-    )
-
-
-# Rebuild forward refs for ExperimentConfig.routing
-ExperimentConfig.model_rebuild()
 
 
 def regression_status_from_verdict(passed: Optional[bool]) -> RegressionStatus:

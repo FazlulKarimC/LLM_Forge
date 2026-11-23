@@ -24,81 +24,39 @@ def client():
         yield c
 
 
-class TestEnqueueFailureRollback:
-    """Test that dispatch failures properly roll back experiment status."""
+class TestInlineExecutionRollback:
+    """Test that inline background execution failures mark the active attempt FAILED."""
 
-    @patch('app.api.experiments.ExperimentService')
-    @patch('app.core.task_dispatch.dispatch_experiment')
-    def test_enqueue_failure_rollback(self, mock_dispatch, MockServiceClass, client):
-        """
-        Test that if dispatching an experiment fails, the status is properly
-        rolled back to FAILED from QUEUED, rather than getting stuck.
-
-        We mock the entire service layer to avoid asyncpg connection pool
-        contention with the lifespan startup event.
-        """
-        from unittest.mock import AsyncMock
+    def test_inline_execution_failure_marks_attempt_failed(self):
+        """If _execute_inline fails unexpectedly, the safety net marks the attempt failed."""
+        import asyncio
         from uuid import uuid4
-        from datetime import datetime, timezone
-        from app.schemas.experiment import ExperimentResponse, ExperimentConfig, ExperimentStatus
-
-        mock_service = AsyncMock()
-        MockServiceClass.return_value = mock_service
+        from app.api.experiments import _execute_inline
 
         exp_id = uuid4()
-        now = datetime.now(timezone.utc)
+        primary_service = AsyncMock()
+        primary_service.execute.side_effect = RuntimeError("Simulated execution failure")
+        fallback_service = AsyncMock()
+        fallback_service._fail_active_attempt.return_value = True
 
-        # Build a proper ExperimentResponse the endpoint can serialize
-        exp_response = ExperimentResponse(
-            id=exp_id,
-            name="Rollback Test",
-            description="Testing failure rollback",
-            config=ExperimentConfig(
-                model_name="mock-model",
-                reasoning_method="naive",
-                dataset_name="sample",
-                num_samples=1,
-            ),
-            status=ExperimentStatus.PENDING,
-            created_at=now,
-            started_at=None,
-            completed_at=None,
-            error_message=None,
-            tags=[],
-            run_manifest=None,
-        )
+        class FakeSessionCtx:
+            def __init__(self, idx):
+                self.idx = idx
 
-        mock_service.create.return_value = exp_response
-        mock_service.get.return_value = exp_response
-        mock_service.queue_for_execution.return_value = 1
+            async def __aenter__(self):
+                return self.idx
 
-        # Make dispatch raise an exception to simulate queue failure
-        mock_dispatch.side_effect = Exception("Simulated queue failure")
+            async def __aexit__(self, *args):
+                return False
 
-        # 1. Create a dummy experiment
-        create_payload = {
-            "name": "Rollback Test",
-            "description": "Testing failure rollback",
-            "config": {
-                "model_name": "mock-model",
-                "reasoning_method": "naive",
-                "dataset_name": "sample",
-                "num_samples": 1,
-            }
-        }
+        calls = iter([FakeSessionCtx(1), FakeSessionCtx(2)])
 
-        create_resp = client.post(f"{settings.API_V1_PREFIX}/experiments", json=create_payload)
-        assert create_resp.status_code == 201
+        with patch("app.core.database.async_session_maker", side_effect=lambda: next(calls)), \
+             patch("app.api.experiments.ExperimentService", side_effect=[primary_service, fallback_service]):
+            asyncio.run(_execute_inline(exp_id, expected_attempt=1))
 
-        # 2. Try to run it — should trigger dispatch failure
-        try:
-            client.post(f"{settings.API_V1_PREFIX}/experiments/{exp_id}/run")
-        except Exception:
-            pass
-
-        # 3. The failure may only affect the attempt that failed to dispatch.
-        mock_service._fail_active_attempt.assert_awaited_once_with(
-            exp_id, "Failed to start execution: task queue unavailable", attempt=1
+        fallback_service._fail_active_attempt.assert_awaited_once_with(
+            exp_id, "Execution failed (RuntimeError)", attempt=1
         )
 
 

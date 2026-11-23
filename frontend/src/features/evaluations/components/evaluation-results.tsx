@@ -2,8 +2,7 @@
 
 
 import { useState, type ReactNode } from "react";
-import type { EvaluationDetail } from "@/lib/evaluation-api";
-import { canonicalJSON } from "@/lib/prompt-api";
+import type { EvaluationDetail } from "../api/evaluation-api";
 
 type CaseResult = EvaluationDetail["results"][number];
 
@@ -42,43 +41,12 @@ export function RunSummary({ detail }: { detail: EvaluationDetail }) {
         {run.passed} passed · {run.config.provider} / {run.config.model} ·{" "}
         {run.config.source === "sdk_local"
           ? "SDK-reported summary; inputs, outputs and provider keys stay local"
-          : run.config.source === "score_only"
-          ? "Saved outputs reused; no generation calls"
           : run.config.source === "sdk_submission"
-            ? "Outputs supplied by your application"
+            ? "Per-case outputs and checks submitted by your SDK"
             : run.config.is_mock
               ? "Echo demo; no generation model called"
               : "Live provider generation"}
-        {run.config.judge &&
-          ` · Judge: ${run.config.judge.provider} / ${run.config.judge.model}`}
       </p>
-      {run.source_run_id && (
-        <a
-          className="text-sm text-(--accent)"
-          href={`/evaluations?run=${run.source_run_id}`}
-        >
-          View source run
-        </a>
-      )}
-      {run.config.call_budget && (
-        <p className="field-help">
-          Call budget: {run.config.call_budget.generation} generation +{" "}
-          {run.config.call_budget.judging} judge calls · maximum{" "}
-          {run.config.call_budget.maximum}. Counts are upper bounds;
-          errors/cancellation can reduce calls.
-        </p>
-      )}
-      {run.config.evaluators?.length ? (
-        <p className="field-help">
-          Pinned evaluators:{" "}
-          {run.config.evaluators
-            .map(
-              (item) =>
-                `${item.name} v${item.version}${item.required ? "" : " (informational)"}`,
-            )
-            .join(" · ")}
-        </p>
-      ) : null}
       <p className="field-help">
         Pass rate uses all {run.total} cases, including errors and pending
         cases. Inspect processed coverage and score coverage separately.
@@ -168,23 +136,10 @@ export function ResultsGrid({
       (result) => result.case_index === (selectedCaseIndex ?? selectedIndex),
     ) ?? rows[0];
   const prior = selected && priorCases.get(selected.case_index);
-  const scoringConfig = (run: EvaluationDetail["run"]) => ({
-    assertions: run.config.assertions ?? [],
-    judge: run.config.judge ?? null,
-    evaluators: (run.config.evaluators ?? []).map((item) => ({
-      version_id: item.version_id,
-      required: item.required,
-      definition: item.definition,
-    })),
-  });
-  const sameChecks =
-    !comparison ||
-    canonicalJSON(scoringConfig(detail.run)) ===
-      canonicalJSON(scoringConfig(comparison.run));
   const comparableScores =
-    sameChecks &&
-    detail.run.config.source !== "sdk_submission" &&
-    comparison?.run.config.source !== "sdk_submission";
+    !comparison ||
+    (detail.run.config.scoring_fingerprint != null &&
+      detail.run.config.scoring_fingerprint === comparison.run.config.scoring_fingerprint);
 
   return (
     <div className="mt-5 space-y-4">
@@ -195,18 +150,9 @@ export function ResultsGrid({
             {transitions.regressed} regressed, {transitions.unchanged}{" "}
             unchanged, {transitions.errors} involving errors.
           </p>
-          {!sameChecks && (
+          {!comparableScores && (
             <p className="mt-2 text-sm text-(--warning)">
-              These runs use different scoring configurations (assertions,
-              judge, evaluator version or passing policy). Pass/fail changes may
-              reflect the checks rather than the outputs.
-            </p>
-          )}
-          {(detail.run.config.source === "sdk_submission" ||
-            comparison.run.config.source === "sdk_submission") && (
-            <p className="mt-2 text-sm text-(--warning)">
-              External scores are self-reported and have no pinned evaluator
-              definition. Numeric deltas are unavailable.
+              External checks without matching scoring fingerprints are self-reported. Numeric deltas are shown only when scoring fingerprints match.
             </p>
           )}
         </div>

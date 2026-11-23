@@ -18,8 +18,6 @@ export interface AgentConfig {
 }
 
 export interface OptimizationConfig {
-    enable_batching?: boolean;
-    batch_size?: number;
     enable_caching?: boolean;
     cache_max_size?: number;
     enable_profiling?: boolean;
@@ -45,13 +43,6 @@ export interface RegressionConfig {
     min_overlap_ratio?: number;
 }
 
-export interface RoutingConfig {
-    policy?: 'fallback_chain' | 'cheapest_first' | 'fastest_first' | 'adaptive';
-    epsilon?: number;
-    exploration_window?: number;
-    strict_comparison?: boolean;
-}
-
 export type RegressionStatus = 'not_checked' | 'pass' | 'fail' | 'inconclusive';
 
 export interface ExperimentConfig {
@@ -65,7 +56,6 @@ export interface ExperimentConfig {
     optimization?: OptimizationConfig;
     graders?: GradersConfig;
     regression?: RegressionConfig;
-    routing?: RoutingConfig;
     prompt_version_id?: string;
     num_samples?: number;
 }
@@ -350,12 +340,6 @@ export interface StatisticalComparison {
     f1_ci_b?: BootstrapCI;
     warnings?: string[];
     methodology_notes?: string[];
-    routing?: {
-        providers_a: string[];
-        providers_b: string[];
-        routing_reasons_a: string[];
-        routing_reasons_b: string[];
-    };
     per_example_differences: PerExampleDiff[];
     summary: {
         both_correct: number;
@@ -383,21 +367,6 @@ export interface LLMJudgeResult {
     error?: string;
 }
 
-export interface SyntheticDataResult {
-    pairs: Array<{
-        id: string;
-        question: string;
-        answer: string;
-        source_chunk_index: number;
-        source_text: string;
-    }>;
-    total_generated: number;
-    chunks_processed: number;
-    errors: number;
-    model: string;
-    method: string;
-}
-
 export interface RegressionReport {
     passed: boolean | null;
     baseline_id: string;
@@ -416,15 +385,4 @@ export interface RegressionReport {
         [key: string]: unknown;
     };
     config_diff: Record<string, unknown>;
-}
-
-export interface ProviderStats {
-    total_requests: number;
-    total_errors: number;
-    error_rate: number;
-    mean_latency_ms: number | null;
-    p95_latency_ms: number | null;
-    total_tokens: number;
-    total_cost_usd: number;
-    cost_per_request: number;
 }

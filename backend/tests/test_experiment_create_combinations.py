@@ -21,7 +21,6 @@ from app.schemas.experiment import (
     OptimizationConfig,
     RAGConfig,
     RegressionConfig,
-    RoutingConfig,
 )
 
 
@@ -37,7 +36,6 @@ def _create(
     optimization: dict | None = None,
     regression: dict | None = None,
     graders: dict | None = None,
-    routing: dict | None = None,
 ) -> ExperimentCreate:
     """Build and validate an ExperimentCreate from kwargs."""
     config_kw: dict = {
@@ -57,8 +55,6 @@ def _create(
         config_kw["regression"] = RegressionConfig(**regression)
     if graders is not None:
         config_kw["graders"] = GradersConfig(**graders) if isinstance(graders, dict) and "rules" not in graders else graders
-    if routing is not None:
-        config_kw["routing"] = RoutingConfig(**routing)
 
     return ExperimentCreate(name=name, config=ExperimentConfig(**config_kw))
 
@@ -66,62 +62,55 @@ def _create(
 # ── Pairwise valid combos ───────────────────────────────────────────────
 
 VALID_COMBOS = [
-    # (id, method, dataset, provider, rag, opt, regression, routing)
-    ("naive-sample-auto", "naive", "sample", "auto", None, None, None, None),
-    ("naive-trivia-hf", "naive", "trivia_qa", "hf_api", None, None, None, None),
-    ("naive-sample-openrouter", "naive", "sample", "openrouter", None, None, None, None),
-    ("naive-sample-groq", "naive", "sample", "groq", None, None, None, None),
-    ("cot-sample-auto", "cot", "sample", "auto", None, None, None, None),
-    ("cot-trivia-hf", "cot", "trivia_qa", "hf_api", None, None, None, None),
-    ("cot-sample-groq", "cot", "sample", "groq", None, None, None, None),
-    ("react-sample-auto", "react", "sample", "auto", None, None, None, None),
-    ("react-trivia-openrouter", "react", "trivia_qa", "openrouter", None, None, None, None),
+    # (id, method, dataset, provider, rag, opt, regression)
+    ("naive-sample-auto", "naive", "sample", "auto", None, None, None),
+    ("naive-trivia-hf", "naive", "trivia_qa", "hf_api", None, None, None),
+    ("naive-sample-openrouter", "naive", "sample", "openrouter", None, None, None),
+    ("naive-sample-groq", "naive", "sample", "groq", None, None, None),
+    ("cot-sample-auto", "cot", "sample", "auto", None, None, None),
+    ("cot-trivia-hf", "cot", "trivia_qa", "hf_api", None, None, None),
+    ("cot-sample-groq", "cot", "sample", "groq", None, None, None),
+    ("react-sample-auto", "react", "sample", "auto", None, None, None),
+    ("react-trivia-openrouter", "react", "trivia_qa", "openrouter", None, None, None),
     # RAG
     ("naive-rag-naive", "naive", "sample", "auto",
-     {"retrieval_method": "naive", "top_k": 5}, None, None, None),
+     {"retrieval_method": "naive", "top_k": 5}, None, None),
     ("naive-rag-hybrid", "naive", "sample", "auto",
-     {"retrieval_method": "hybrid", "top_k": 10}, None, None, None),
+     {"retrieval_method": "hybrid", "top_k": 10}, None, None),
     ("cot-rag-reranked", "cot", "trivia_qa", "hf_api",
-     {"retrieval_method": "reranked", "top_k": 3}, None, None, None),
+     {"retrieval_method": "reranked", "top_k": 3}, None, None),
     # Optimization
-    ("naive-batch-only", "naive", "sample", "auto", None,
-     {"enable_batching": True, "batch_size": 8, "enable_caching": False}, None, None),
+    ("naive-profile-only", "naive", "sample", "auto", None,
+     {"enable_caching": False, "enable_profiling": True}, None),
     ("naive-cache-only", "naive", "sample", "auto", None,
-     {"enable_batching": False, "enable_caching": True, "cache_max_size": 128}, None, None),
-    ("cot-batch-and-cache", "cot", "trivia_qa", "groq", None,
-     {"enable_batching": True, "batch_size": 16, "enable_caching": True}, None, None),
+     {"enable_caching": True, "cache_max_size": 128}, None),
+    ("cot-cache-and-profile", "cot", "trivia_qa", "groq", None,
+     {"enable_caching": True, "cache_max_size": 512, "enable_profiling": True}, None),
     # Regression
-    ("naive-regression-defaults", "naive", "sample", "auto", None, None, {}, None),
+    ("naive-regression-defaults", "naive", "sample", "auto", None, None, {}),
     ("cot-regression-custom", "cot", "sample", "hf_api", None, None,
-     {"accuracy_min_delta": -0.10, "f1_min_delta": -0.08, "min_overlap_ratio": 0.9}, None),
-    # Routing
-    ("naive-route-fallback", "naive", "sample", "auto", None, None, None, {"policy": "fallback_chain"}),
-    ("naive-route-cheapest", "naive", "sample", "auto", None, None, None, {"policy": "cheapest_first"}),
-    ("naive-route-fastest", "naive", "sample", "auto", None, None, None, {"policy": "fastest_first"}),
-    ("naive-route-adaptive", "naive", "sample", "auto", None, None, None, {"policy": "adaptive", "epsilon": 0.2}),
+     {"accuracy_min_delta": -0.10, "f1_min_delta": -0.08, "min_overlap_ratio": 0.9}),
     # Combined
     ("full-naive", "naive", "sample", "auto",
      {"retrieval_method": "hybrid", "top_k": 5},
-     {"enable_batching": True, "batch_size": 4, "enable_caching": True},
-     {"accuracy_min_delta": -0.05},
-     {"policy": "adaptive", "epsilon": 0.1}),
+     {"enable_caching": True, "cache_max_size": 256},
+     {"accuracy_min_delta": -0.05}),
     ("full-cot", "cot", "trivia_qa", "openrouter",
      {"retrieval_method": "reranked", "top_k": 3},
-     {"enable_batching": True, "batch_size": 8},
-     {"f1_min_delta": -0.03, "no_sample_regressions": True},
-     {"policy": "cheapest_first"}),
-    ("react-with-routing", "react", "sample", "groq",
-     {"retrieval_method": "naive", "top_k": 5}, None, None, {"policy": "fallback_chain"}),
+     {"enable_caching": True, "enable_profiling": False},
+     {"f1_min_delta": -0.03, "no_sample_regressions": True}),
+    ("react-with-rag", "react", "sample", "groq",
+     {"retrieval_method": "naive", "top_k": 5}, None, None),
 ]
 
 
 class TestValidCombinations:
     @pytest.mark.parametrize(
-        "combo_id, method, dataset, provider, rag, opt, regression, routing",
+        "combo_id, method, dataset, provider, rag, opt, regression",
         VALID_COMBOS,
         ids=[c[0] for c in VALID_COMBOS],
     )
-    def test_valid_combo_accepted(self, combo_id, method, dataset, provider, rag, opt, regression, routing):
+    def test_valid_combo_accepted(self, combo_id, method, dataset, provider, rag, opt, regression):
         exp = _create(
             name=f"test-{combo_id}",
             reasoning_method=method,
@@ -130,7 +119,6 @@ class TestValidCombinations:
             rag=rag,
             optimization=opt,
             regression=regression,
-            routing=routing,
         )
         assert exp.name == f"test-{combo_id}"
         assert exp.config.reasoning_method.value == method
@@ -142,12 +130,9 @@ class TestValidCombinations:
             assert exp.config.rag.retrieval_method.value == rag["retrieval_method"]
         if opt:
             assert exp.config.optimization is not None
-            assert exp.config.optimization.enable_batching == opt["enable_batching"]
+            assert exp.config.optimization.enable_caching == opt["enable_caching"]
         if regression is not None:
             assert exp.config.regression is not None
-        if routing:
-            assert exp.config.routing is not None
-            assert exp.config.routing.policy == routing["policy"]
 
 
 class TestInvalidCombinations:

@@ -11,17 +11,7 @@ from app.models.prompt import now
 
 
 def fingerprint(data):
-    # Exclude credential fields by schema position, not arbitrary user metric names.
-    public = data.model_dump(
-        mode="json",
-        exclude={
-            "api_key": True,
-            "judge_key": True,
-            "evaluator_keys": True,
-            "judge": {"api_key"},
-            "evaluators": {"__all__": {"api_key"}},
-        },
-    )
+    public = data.model_dump(mode="json")
     return hashlib.sha256(
         json.dumps(public, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

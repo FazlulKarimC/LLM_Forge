@@ -1,7 +1,7 @@
-"""Run after publishing Echo demo to production and setting SDK environment."""
+"""Run after publishing Echo prompt to production and setting SDK environment."""
 from llmforge import LLMForge
 
 with LLMForge() as forge:
-    prompt = forge.get_prompt("Echo demo")
+    prompt = forge.get_prompt("Echo")
     print(f"Using prompt v{prompt.version}")
     print(prompt.compile(query="Hello"))

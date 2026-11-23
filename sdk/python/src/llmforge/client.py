@@ -1,7 +1,6 @@
 import math
 import os
 import re
-import time
 from collections import OrderedDict
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -17,12 +16,6 @@ class LLMForgeError(Exception):
     def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
-
-
-class EvaluationTimeout(LLMForgeError):
-    def __init__(self, run_id: str):
-        super().__init__(f"Evaluation {run_id} exceeded the wait timeout")
-        self.run_id = run_id
 
 
 class LLMForge:
@@ -99,21 +92,8 @@ class LLMForge:
                 message if isinstance(message, str) else "LLMForge rejected the request"
             )
             secrets = [self._key]
-            if isinstance(body, dict):
-                judge = body.get("judge")
-                secrets += [
-                    body.get("api_key", ""),
-                    body.get("judge_key", ""),
-                    *body.get("evaluator_keys", {}).values(),
-                    judge.get("api_key", "") if isinstance(judge, dict) else "",
-                ]
-                for evaluator in (
-                    body.get("evaluators", [])
-                    if isinstance(body.get("evaluators", []), list)
-                    else []
-                ):
-                    if isinstance(evaluator, dict):
-                        secrets.append(evaluator.get("api_key", ""))
+            if isinstance(body, dict) and isinstance(body.get("api_key"), str):
+                secrets.append(body["api_key"])
             for secret in secrets:
                 if isinstance(secret, str) and secret:
                     message = message.replace(secret, "[redacted]")
@@ -283,79 +263,6 @@ class LLMForge:
                 "LLMForge returned an invalid prompt snapshot"
             ) from None
 
-    def get_dataset(self, name: str, *, version: int | None = None) -> dict[str, Any]:
-        if (
-            not name
-            or name in (".", "..")
-            or "/" in name
-            or (version is not None and (type(version) is not int or version < 1))
-        ):
-            raise ValueError("Use a dataset name and optional positive revision number")
-        return self._json(
-            self._request(
-                "GET",
-                "sdk/evaluations/datasets/" + quote(name, safe=""),
-                params={"version": version} if version is not None else None,
-            )
-        )
-
-    def start_evaluation(
-        self,
-        prompt_version_id: str,
-        dataset_revision_id: str,
-        *,
-        assertions: list[dict] | None = None,
-        provider: str = "mock",
-        model: str = "demo-model",
-        api_key: str | None = None,
-        temperature: float = 0,
-        max_tokens: int = 256,
-        judge: dict | None = None,
-        evaluators: list[dict] | None = None,
-        idempotency_key: str | None = None,
-    ) -> str:
-        body = {
-            "prompt_version_id": prompt_version_id,
-            "dataset_revision_id": dataset_revision_id,
-            "assertions": assertions
-            if assertions is not None
-            else [{"kind": "exact_match"}],
-            "provider": provider,
-            "model": model,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if api_key:
-            body["api_key"] = api_key
-        if judge:
-            body["judge"] = judge
-        if evaluators:
-            body["evaluators"] = evaluators
-        return self._json(self._request("POST", "sdk/evaluations/runs", body=body, headers={"Idempotency-Key": idempotency_key} if idempotency_key else None))[
-            "id"
-        ]
-
-    def list_evaluators(self, *, offset: int = 0, limit: int = 50) -> dict:
-        """Fetch reusable definitions using an evaluations:write project key."""
-        return self._json(
-            self._request(
-                "GET",
-                "sdk/evaluations/evaluators",
-                params={"offset": offset, "limit": limit},
-            )
-        )
-
-    def score_evaluation(self, run_id: str, evaluators: list[dict], *, idempotency_key: str | None = None) -> str:
-        """Score saved outputs in a new run; never regenerates source outputs."""
-        return self._json(
-            self._request(
-                "POST",
-                "sdk/evaluations/runs/" + quote(run_id, safe="") + "/score",
-                body={"evaluators": evaluators},
-                headers={"Idempotency-Key": idempotency_key} if idempotency_key else None,
-            )
-        )["id"]
-
     def get_evaluation(self, run_id: str) -> Evaluation:
         data = self._json(
             self._request("GET", "sdk/evaluations/runs/" + quote(run_id, safe=""))
@@ -365,7 +272,6 @@ class LLMForge:
                 run=data["run"],
                 results=data["results"],
                 score_summary=data.get("score_summary", []),
-                recovery=data.get("recovery") or {},
             )
             if result.status not in (
                 "queued",
@@ -382,7 +288,7 @@ class LLMForge:
             ) from None
 
     def get_evaluation_summary(self, run_id: str) -> dict:
-        """Read progress and recovery information without downloading outputs."""
+        """Read summary metrics and token usage without downloading per-case rows."""
         return self._json(self._request("GET", "sdk/evaluations/runs/" + quote(run_id, safe="") + "/summary"))
 
     def list_evaluation_cases(self, run_id: str, *, offset: int = 0, limit: int = 25, filter: str = "all", reference_id: str | None = None) -> dict:
@@ -394,70 +300,37 @@ class LLMForge:
     def get_evaluation_case(self, run_id: str, case_index: int) -> dict:
         return self._json(self._request("GET", "sdk/evaluations/runs/" + quote(run_id, safe="") + "/cases/" + str(case_index)))
 
-    def resume_evaluation(self, run_id: str, *, api_key: str | None = None, judge_key: str | None = None,
-                          evaluator_keys: dict[str, str] | None = None, idempotency_key: str | None = None) -> str:
-        """Explicitly resume an interrupted attempt; unknown paid calls may repeat."""
-        return self._json(self._request("POST", "sdk/evaluations/runs/" + quote(run_id, safe="") + "/resume",
-            body={"api_key": api_key, "judge_key": judge_key, "evaluator_keys": evaluator_keys or {}},
-            headers={"Idempotency-Key": idempotency_key} if idempotency_key else None))["id"]
-
-    def cancel_evaluation(self, run_id: str) -> dict:
-        return self._json(
-            self._request(
-                "POST", "sdk/evaluations/runs/" + quote(run_id, safe="") + "/cancel"
-            )
-        )
-
-    def wait_for_evaluation(
-        self,
-        run_id: str,
-        *,
-        timeout: float = 180,
-        poll_interval: float = 2,
-        cancel_on_timeout: bool = False,
-    ) -> Evaluation:
-        if (
-            not math.isfinite(timeout)
-            or not math.isfinite(poll_interval)
-            or timeout <= 0
-            or poll_interval <= 0
-        ):
-            raise ValueError("Wait timeout and poll interval must be positive")
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            result = self.get_evaluation(run_id)
-            if result.status not in ("queued", "running"):
-                return result
-            remaining = deadline - time.monotonic()
-            if remaining > 0:
-                time.sleep(min(poll_interval, remaining))
-        if cancel_on_timeout:
-            try:
-                self.cancel_evaluation(run_id)
-            except LLMForgeError:
-                pass
-        raise EvaluationTimeout(run_id)
-
     def submit_evaluation(
         self,
         prompt_version_id: str,
-        dataset_revision_id: str,
         *,
+        dataset_name: str,
         model: str,
         results: list[dict],
+        dataset_fingerprint: str | None = None,
+        scoring_fingerprint: str | None = None,
         metrics: dict[str, float] | None = None,
         idempotency_key: str | None = None,
     ) -> str:
-        """Persist application-computed outputs/checks; never calls a provider."""
-        body = {
+        """Persist locally computed per-case outputs/checks for dashboard inspection."""
+        body: dict[str, Any] = {
             "prompt_version_id": prompt_version_id,
-            "dataset_revision_id": dataset_revision_id,
+            "dataset_name": dataset_name,
             "model": model,
             "results": results,
             "metrics": metrics or {},
         }
+        if dataset_fingerprint is not None:
+            body["dataset_fingerprint"] = dataset_fingerprint
+        if scoring_fingerprint is not None:
+            body["scoring_fingerprint"] = scoring_fingerprint
         return self._json(
-            self._request("POST", "sdk/evaluations/submissions", body=body, headers={"Idempotency-Key": idempotency_key} if idempotency_key else None)
+            self._request(
+                "POST",
+                "sdk/evaluations/submissions",
+                body=body,
+                headers={"Idempotency-Key": idempotency_key} if idempotency_key else None,
+            )
         )["id"]
 
 

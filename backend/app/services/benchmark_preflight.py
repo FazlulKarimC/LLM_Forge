@@ -1,4 +1,4 @@
-"""Provider-free validation for the small hosted benchmark profile."""
+"""Provider-free validation for the bounded benchmark profile."""
 
 from app.core.config import settings
 from app.services.dataset_service import DATASET_REGISTRY, DatasetService
@@ -18,13 +18,9 @@ def validate_benchmark(config, examples=None):
         raise ValueError(
             f"Hosted benchmarks allow at most {settings.BENCHMARK_MAX_SAMPLES} cases"
         )
-    if config.rag and config.rag.retrieval_method.value != "none":
+    if config.rag and config.rag.retrieval_method.value != "none" and not settings.RAG_ENABLED:
         raise ValueError(
-            "Hosted RAG execution is paused until retrieval and enrichment have explicit call budgets; existing RAG results remain readable"
-        )
-    if config.routing and not config.routing.strict_comparison:
-        raise ValueError(
-            "Hosted benchmarks require strict comparison routing; cross-provider fallback is disabled"
+            "RAG execution is disabled in this environment; set RAG_ENABLED=true locally with Qdrant, or choose retrieval_method='none'"
         )
     calls = len(examples)
     if config.reasoning_method.value == "react":

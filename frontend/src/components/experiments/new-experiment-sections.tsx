@@ -69,7 +69,6 @@ export function ExperimentConfigurationPanel({
   formData,
   providerOptions,
   reasoningOptions,
-  routingPolicyOptions,
   selectedModelDescription,
   updateField,
   onCustomApiKeyChange,
@@ -83,7 +82,6 @@ export function ExperimentConfigurationPanel({
   formData: ExperimentBuilderFormData;
   providerOptions: readonly ExperimentBuilderOption[];
   reasoningOptions: readonly ExperimentBuilderOption[];
-  routingPolicyOptions: readonly ExperimentBuilderOption[];
   selectedModelDescription?: string;
   updateField: UpdateField;
   onCustomApiKeyChange: (value: string) => void;
@@ -154,49 +152,6 @@ export function ExperimentConfigurationPanel({
         </div>
       </div>
 
-      {formData.provider === "auto" ? (
-        <div className="panel-body pt-0">
-          <details className="advanced-section"><summary>Routing policy and limits</summary><div className="pt-3">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div>
-                <label className="field-label" htmlFor="routing-policy">Routing policy</label>
-                <select id="routing-policy" disabled value={formData.routing_policy} onChange={(event) => updateField("routing_policy", event.target.value as ExperimentBuilderFormData["routing_policy"])} className="select-shell">
-                  {routingPolicyOptions.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-                <p className="field-help mt-2">Hosted runs pin one provider; adaptive routing and fallback are disabled.</p>
-              </div>
-              <div>
-                <label className="field-label" htmlFor="routing-epsilon">Adaptive epsilon</label>
-                <input id="routing-epsilon" disabled type="number" step="0.05" min="0" max="1" value={formData.routing_epsilon} onChange={(event) => updateField("routing_epsilon", parseFloat(event.target.value) || 0)} className="input-shell" />
-                <p className="field-help mt-2">Inactive in hosted strict comparison mode.</p>
-              </div>
-              <div>
-                <label className="field-label" htmlFor="routing-exploration-window">Exploration window</label>
-                <input id="routing-exploration-window" disabled type="number" min="1" max="50" value={formData.routing_exploration_window} onChange={(event) => updateField("routing_exploration_window", parseInt(event.target.value, 10) || 1)} className="input-shell" />
-                <p className="field-help mt-2">No exploration or cross-provider fallback during this attempt.</p>
-              </div>
-            </div>
-            <label className="mt-4 flex items-start gap-3 rounded-(--radius-control) border border-(--border) bg-(--surface-1) p-3 text-sm">
-              <input
-                type="checkbox"
-                checked={formData.routing_strict_comparison}
-                disabled
-                onChange={(event) => updateField("routing_strict_comparison", event.target.checked)}
-                className="mt-1"
-              />
-              <span>
-                <span className="block font-semibold">Strict comparison mode</span>
-                <span className="mt-1 block text-(--muted-foreground)">
-                  Pin the first available provider and disable cross-provider fallback for scored runs.
-                </span>
-              </span>
-            </label>
-          </div></details>
-        </div>
-      ) : null}
-
       {formData.model_name === "custom_hosted" ? (
         <div className="panel-body pt-0">
           <div className="rounded-(--radius-panel) border border-(--border) bg-(--surface-2) p-4">
@@ -223,6 +178,7 @@ export function ExperimentConfigurationPanel({
 
 export function ExperimentEvaluationPanel({
   sampleLimit = 20,
+  ragEnabled = false,
   datasetGroups,
   formData,
   retrievalOptions,
@@ -230,6 +186,7 @@ export function ExperimentEvaluationPanel({
   updateField,
 }: {
   sampleLimit?: number;
+  ragEnabled?: boolean;
   datasetGroups: ExperimentBuilderDatasetGroup[];
   formData: ExperimentBuilderFormData;
   retrievalOptions: readonly ExperimentBuilderOption[];
@@ -262,10 +219,14 @@ export function ExperimentEvaluationPanel({
           <label className="field-label" htmlFor="retrieval-method">Retrieval method</label>
           <select id="retrieval-method" value={formData.retrieval_method} onChange={(event) => updateField("retrieval_method", event.target.value as ExperimentBuilderFormData["retrieval_method"])} className="select-shell">
             {retrievalOptions.map((option) => (
-              <option key={option.value} value={option.value} disabled={option.value !== "none"}>{option.label}</option>
+              <option key={option.value} value={option.value} disabled={!ragEnabled && option.value !== "none"}>{option.label}</option>
             ))}
           </select>
-          <p className="field-help mt-2">Hosted RAG is temporarily unavailable while retrieval call budgets are added. Existing RAG results remain readable.</p>
+          <p className="field-help mt-2">
+            {ragEnabled
+              ? "Local RAG is enabled via RAG_ENABLED=true; ensure Qdrant is running and indexed."
+              : "RAG is local-only (set RAG_ENABLED=true locally with Qdrant). Existing RAG results remain readable."}
+          </p>
         </div>
         {formData.retrieval_method !== "none" ? (
           <div>
@@ -362,27 +323,14 @@ export function ExperimentOptimizationPanel({
 }) {
   return (
     <Panel>
-      <PanelHeader label="Optimization" title="Execution options" description="Hosted execution issues one provider call at a time and saves each completed response." />
-      <div className="panel-body grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-2">
-        <div className="rounded-(--radius-panel) border border-(--border) bg-(--surface-2) p-4">
-          <label className="flex items-center gap-3 font-medium">
-            <input type="checkbox" checked={formData.enable_batching} onChange={(event) => updateField("enable_batching", event.target.checked)} />
-            Enable batching
-          </label>
-          <p className="field-help mt-3">Hosted batches use an effective size of one so completed responses are saved before the next call.</p>
-          {formData.enable_batching ? (
-            <div className="mt-4">
-              <label className="field-label" htmlFor="batch-size">Batch size</label>
-              <input id="batch-size" type="number" min="1" max="32" value={formData.batch_size} onChange={(event) => updateField("batch_size", parseInt(event.target.value, 10) || 1)} className="input-shell" />
-            </div>
-          ) : null}
-        </div>
+      <PanelHeader label="Optimization" title="Caching and profiling" description="Execution runs sequentially one provider call at a time and saves each completed response." />
+      <div className="panel-body">
         <div className="rounded-(--radius-panel) border border-(--border) bg-(--surface-2) p-4">
           <label className="flex items-center gap-3 font-medium">
             <input type="checkbox" checked={formData.enable_caching} onChange={(event) => updateField("enable_caching", event.target.checked)} />
             Enable caching
           </label>
-          <p className="field-help mt-3">Reuse identical prompts where deterministic settings allow it.</p>
+          <p className="field-help mt-3">Reuse identical prompts within this execution where deterministic settings allow it.</p>
           {formData.enable_caching ? (
             <div className="mt-4">
               <label className="field-label" htmlFor="cache-size">Cache size</label>
@@ -542,7 +490,7 @@ export function ExperimentBuilderSidebar({
           </div>
           <div className="flex gap-3 rounded-(--radius-panel) border border-(--border) bg-(--surface-2) p-4">
             <PlugZap className="mt-1 size-4 shrink-0 text-(--success)" />
-            Batching and caching are safe to enable because the backend already profiles them in result exports.
+            Caching and phase profiling are tracked in result exports for deterministic runs.
           </div>
         </div>
       </Panel>

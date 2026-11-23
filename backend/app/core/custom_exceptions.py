@@ -36,13 +36,3 @@ class ValidationException(AppException):
             status_code=400,
             context=context,
         )
-
-class UnauthorizedException(AppException):
-    """
-    Raised when authentication or authorization fails.
-    """
-    def __init__(self, message: str = "Unauthorized access"):
-        super().__init__(
-            message=message,
-            status_code=401,
-        )

@@ -25,7 +25,7 @@ import {
   type ReleaseLabel,
   type PromptType,
   type TemplateFormat,
-} from "@/lib/prompt-api";
+} from "../api/prompt-api";
 import { PromptPlayground } from "./prompt-playground";
 import { ChatEditor } from "./chat-editor";
 import { VersionComparison } from "./version-comparison";
@@ -206,9 +206,9 @@ export function PromptWorkbench({ initial }: { initial?: PromptDetail }) {
             {prompt && selected && (
               <Link
                 className="btn-secondary"
-                href={`/evaluations?${new URLSearchParams({ prompt: prompt.id, version: selected.id, view: "new" })}`}
+                href={`/evaluations?${new URLSearchParams({ prompt: prompt.id, version: selected.id, view: "sdk" })}`}
               >
-                Evaluate saved v{selected.version}
+                Evaluate with SDK
               </Link>
             )}
           </>
@@ -525,9 +525,9 @@ export function PromptWorkbench({ initial }: { initial?: PromptDetail }) {
               </p>
               <Link
                 className="btn-secondary"
-                href={`/evaluations?${new URLSearchParams({ prompt: prompt.id, version: selected.id, view: "new" })}`}
+                href={`/evaluations?${new URLSearchParams({ prompt: prompt.id, version: selected.id, view: "sdk" })}`}
               >
-                Evaluate saved v{selected.version}
+                Evaluate with SDK
               </Link>
               <p className="text-xs text-(--muted-foreground)">
                 latest → v{prompt.latest_version} · automatically follows the

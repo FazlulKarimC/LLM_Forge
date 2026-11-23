@@ -1,7 +1,7 @@
 """Current local reporting requires no hosted cases and remains tenant scoped."""
 import pytest
 from sqlalchemy import select, func
-from app.models.evaluation import Dataset, DatasetRevision, EvaluationResult, EvaluationRun
+from app.models.evaluation import EvaluationResult, EvaluationRun
 from app.core.request_limits import LOCAL_REPORT_MAX_BYTES
 from tests.support import bootstrap
 
@@ -22,23 +22,20 @@ async def test_local_summary_without_cases_replay_and_history(api):
     first = await client.post("/api/v1/sdk/evaluations/local-reports", headers=token, json=payload)
     assert first.status_code == 201, first.text
     run = first.json()
-    assert run["dataset_revision_id"] is None and run["passed"] == 990
+    assert "dataset_revision_id" not in run and run["passed"] == 990
     replay = await client.post("/api/v1/sdk/evaluations/local-reports", headers=token, json=payload)
     assert replay.json()["id"] == run["id"]
     changed = await client.post("/api/v1/sdk/evaluations/local-reports", headers=token, json={**payload, "passed": 1})
     assert changed.status_code == 409
     summary = (await client.get(f'/api/v1/evaluations/{run["id"]}/summary', headers=headers)).json()
-    assert summary["recovery"]["available"] is False
-    assert summary["recovery"]["remaining_calls"]["total"] == 0
     assert summary["results"] == [] and summary["score_summary"] == []
+    assert summary["usage"]["generation"]["tokens_input"] == 0
     cases = await client.get(f'/api/v1/evaluations/{run["id"]}/cases', headers=headers)
     assert cases.json()["items"] == []
     assert (await client.get(f'/api/v1/evaluations/{run["id"]}/cases?filter=failed', headers=headers)).status_code == 409
     assert (await client.get(f'/api/v1/evaluations/{run["id"]}/cases/0', headers=headers)).status_code == 404
-    assert (await client.post(f'/api/v1/evaluations/{run["id"]}/resume', headers=headers, json={})).status_code == 409
     async with sessions() as db:
-        for model in (Dataset, DatasetRevision, EvaluationResult):
-            assert await db.scalar(select(func.count()).select_from(model)) == 0
+        assert await db.scalar(select(func.count()).select_from(EvaluationResult)) == 0
 
 @pytest.mark.asyncio
 async def test_local_report_scopes_and_foreign_prompt(api):
@@ -130,11 +127,3 @@ async def test_reference_filter_requires_matching_data_and_scoring(api):
         runs.append((await client.post("/api/v1/sdk/evaluations/local-reports", headers=key, json={**payload, **changes})).json())
     matches = (await client.get("/api/v1/evaluations", headers=headers, params={"reference_run_id": runs[0]["id"], "status": "completed"})).json()
     assert [r["id"] for r in matches["items"]] == [runs[0]["id"]]
-
-@pytest.mark.asyncio
-async def test_dataset_authoring_disabled_by_default(api, monkeypatch):
-    client, _, headers, _, _ = await setup(api)
-    monkeypatch.setattr("app.core.config.settings.LEGACY_DATASET_WRITES", False)
-    for path, body in [("datasets", {"name": "No", "cases": [{"inputs": {"query": "x"}}]}),
-                       ("datasets/import", {"format": "json", "content": "[]"}), ("demo/setup", {})]:
-        assert (await client.post("/api/v1/" + path, headers=headers, json=body)).status_code == 410

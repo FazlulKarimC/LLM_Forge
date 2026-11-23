@@ -3,16 +3,26 @@
 from tests.support import bootstrap
 
 CASES = [
-    {"inputs": {"query": "Hello"}, "expected_output": "Hello", "name": "Greeting"},
     {
+        "case_index": 0,
+        "name": "Greeting",
+        "inputs": {"query": "Hello"},
+        "expected_output": "Hello",
+        "output": "Hello",
+        "checks": [{"name": "exact_match", "passed": True, "score": 1.0}],
+    },
+    {
+        "case_index": 1,
+        "name": "Farewell",
         "inputs": {"query": "Goodbye"},
         "expected_output": "different",
-        "name": "Farewell",
+        "output": "Goodbye",
+        "checks": [{"name": "exact_match", "passed": False, "score": 0.0}],
     },
 ]
 
 
-async def create_evaluation_scenario(api):
+async def create_evaluation_scenario(api, scopes=None):
     app, client, sessions = api
     _, headers = await bootstrap(app, client, "user_alice")
     prompt = (
@@ -22,16 +32,24 @@ async def create_evaluation_scenario(api):
             json={"name": "Echo", "template_text": "{{query}}"},
         )
     ).json()
-    dataset = (
+    key = (
         await client.post(
-            "/api/v1/datasets",
+            "/api/v1/project-keys",
             headers=headers,
-            json={"name": "Greetings", "cases": CASES},
+            json={
+                "name": "Eval SDK Key",
+                "scopes": scopes or ["prompts:read", "evaluations:read", "evaluations:write"],
+            },
         )
     ).json()
-    request = {
+    sdk_headers = {"Authorization": "Bearer " + key["secret"]}
+    submission = {
         "prompt_version_id": prompt["version"]["id"],
-        "dataset_revision_id": dataset["revision"]["id"],
-        "assertions": [{"kind": "exact_match"}],
+        "dataset_name": "Greetings",
+        "dataset_fingerprint": "sha256:" + "a" * 64,
+        "scoring_fingerprint": "sha256:" + "b" * 64,
+        "model": "mock-model",
+        "metrics": {"pass_rate": 0.5},
+        "results": CASES,
     }
-    return app, client, sessions, headers, dataset, request
+    return app, client, sessions, headers, sdk_headers, prompt, submission

@@ -59,15 +59,43 @@ async def test_chat_roles_compile_and_provider_request(api, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_chat_evaluation_keeps_roles_and_missing_variables_are_rejected(api):
+async def test_chat_prompt_submission_links_version_and_missing_variables_rejected(api):
     app, client, _ = api
     _, headers = await bootstrap(app, client, "user_chat_eval")
-    created = await create(client, headers, prompt_type="chat", template_text="", messages=[{"role": "system", "content": "Echo"}, {"role": "user", "content": "{{query}}"}])
-    dataset = await client.post("/api/v1/datasets", headers=headers, json={"name": "Chat cases", "cases": [{"inputs": {"query": "hi"}, "expected_output": "[system]\nEcho\n\n[user]\nhi"}]})
-    assert dataset.status_code == 201, dataset.text
-    run = await client.post("/api/v1/evaluations", headers=headers, json={"prompt_version_id": created["version"]["id"], "dataset_revision_id": dataset.json()["revision"]["id"], "provider": "mock", "assertions": [{"kind": "exact_match"}]})
-    assert run.status_code == 202, run.text
-    result = (await client.get("/api/v1/evaluations/" + run.json()["id"], headers=headers)).json()
+    created = await create(
+        client,
+        headers,
+        prompt_type="chat",
+        template_text="",
+        messages=[{"role": "system", "content": "Echo"}, {"role": "user", "content": "{{query}}"}],
+    )
+    missing = await client.post(
+        "/api/v1/prompt-library/compile",
+        headers=headers,
+        json={"prompt_type": "chat", "template_text": "", "messages": created["version"]["messages"], "variables": {}},
+    )
+    assert missing.status_code == 422
+    sdk = await key(client, headers, ["evaluations:write"])
+    submitted = await client.post(
+        "/api/v1/sdk/evaluations/submissions",
+        headers=sdk,
+        json={
+            "prompt_version_id": created["version"]["id"],
+            "dataset_name": "Chat cases",
+            "model": "local-runner",
+            "results": [
+                {
+                    "case_index": 0,
+                    "inputs": {"query": "hi"},
+                    "expected_output": "[system]\nEcho\n\n[user]\nhi",
+                    "output": "[system]\nEcho\n\n[user]\nhi",
+                    "checks": [{"name": "exact_match", "passed": True, "score": 1.0}],
+                }
+            ],
+        },
+    )
+    assert submitted.status_code == 201, submitted.text
+    result = (await client.get("/api/v1/evaluations/" + submitted.json()["id"], headers=headers)).json()
     assert result["run"]["passed"] == 1
     assert result["results"][0]["output"] == "[system]\nEcho\n\n[user]\nhi"
 

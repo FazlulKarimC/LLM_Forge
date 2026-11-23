@@ -22,11 +22,11 @@ def verify_client(read_key, evaluation_key):
         assert prompt.compile(query="Hello") == "Hello"
         assert forge.get_prompt("SDK smoke") == prompt
         try:
-            forge.get_dataset("SDK cases")
+            forge.get_evaluation("00000000-0000-0000-0000-000000000000")
         except LLMForgeError as exc:
             assert exc.status_code == 403
         else:
-            raise AssertionError("Read-only key allowed dataset reads")
+            raise AssertionError("Read-only key allowed evaluation reads")
     with LLMForge(api_key=evaluation_key) as forge:
         prompt = forge.get_prompt("SDK smoke", version=1)
         cases = [{"id": "hello", "inputs": {"query": "Hello"}, "expected_output": "Hello"}]
@@ -36,6 +36,23 @@ def verify_client(read_key, evaluation_key):
         detail = forge.get_evaluation(result.id)
         assert detail.meets_threshold() and detail.run["config"]["source"] == "sdk_local"
         assert detail.results == []
+        submitted_id = forge.submit_evaluation(
+            prompt.id,
+            dataset_name="SDK cases",
+            model="sdk-local-echo",
+            results=[
+                {
+                    "case_index": 0,
+                    "name": "hello",
+                    "inputs": {"query": "Hello"},
+                    "expected_output": "Hello",
+                    "output": "Hello",
+                    "checks": [{"name": "correctness", "passed": True, "score": 1.0}],
+                }
+            ],
+        )
+        case_page = forge.list_evaluation_cases(submitted_id)
+        assert case_page["total"] == 1 and case_page["items"][0]["output"] == "Hello"
 
 
 

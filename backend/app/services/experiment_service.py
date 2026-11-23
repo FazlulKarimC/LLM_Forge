@@ -634,16 +634,17 @@ class ExperimentService:
         from app.services.dataset_service import DatasetService
         from app.services.inference.prompting import NaivePromptTemplate, CoTPromptTemplate, RAGPromptTemplate
 
+        runtime = self._runtime_helper()
         config = experiment_response.config
         summary = validate_benchmark(config)
         examples = DatasetService.load(config.dataset_name, config.num_samples, config.hyperparameters.seed)
         method = config.reasoning_method.value
-        naive, cot, _ = await self._resolve_prompt_templates(
+        naive, cot, _ = await runtime.resolve_prompt_templates(
             experiment_response=experiment_response, reasoning_method=method, use_rag=False,
             naive_prompt_template=NaivePromptTemplate, cot_prompt_template=CoTPromptTemplate,
             rag_prompt_template=RAGPromptTemplate,
         )
-        cot_examples = await self._load_cot_examples(method)
+        cot_examples = await runtime.load_cot_examples(method)
         for item in examples:
             if method == "cot":
                 prompt = cot.format(item["question"], cot_examples)
@@ -662,66 +663,6 @@ class ExperimentService:
             self._postprocessor = helper
         return helper
 
-    def _create_optimization_runtime(self, experiment_response: ExperimentResponse):
-        return self._runtime_helper().create_optimization_runtime(experiment_response)
-
-    def _initialize_engine(
-        self,
-        experiment_response: ExperimentResponse,
-        custom_base_url: Optional[str],
-        custom_api_key: Optional[str],
-    ):
-        return self._runtime_helper().initialize_engine(
-            experiment_response,
-            custom_base_url=custom_base_url,
-            custom_api_key=custom_api_key,
-        )
-
-    def _initialize_rag_runtime(self, experiment_response: ExperimentResponse):
-        return self._runtime_helper().initialize_rag_runtime(experiment_response)
-
-    async def _load_examples(self, experiment_response: ExperimentResponse, exp_obj: Optional[Experiment]):
-        return await self._runtime_helper().load_examples(experiment_response, exp_obj)
-
-    async def _load_cot_examples(self, reasoning_method: str):
-        return await self._runtime_helper().load_cot_examples(reasoning_method)
-
-    async def _resolve_prompt_templates(self, **kwargs):
-        return await self._runtime_helper().resolve_prompt_templates(**kwargs)
-
-    def _build_generation_config(self, experiment_response: ExperimentResponse, reasoning_method: str):
-        return self._runtime_helper().build_generation_config(experiment_response, reasoning_method)
-
-    async def _persist_effective_execution_manifest(self, **kwargs) -> None:
-        await self._runtime_helper().persist_effective_execution_manifest(**kwargs)
-
-    def _create_react_agent(self, experiment_response: ExperimentResponse, rag_pipeline, engine, gen_config):
-        return self._runtime_helper().create_react_agent(experiment_response, rag_pipeline, engine, gen_config)
-
-    def _generation_seed(self, gen_config) -> Any:
-        return self._runner_helper().generation_seed(gen_config)
-
-    def _uses_robustness_scoring(self, dataset_name: str) -> bool:
-        return self._runner_helper().uses_robustness_scoring(dataset_name)
-
-    def _score_response(self, **kwargs) -> dict[str, Any]:
-        return self._runner_helper().score_response(**kwargs)
-
-    async def _execute_batched_runs(self, **kwargs) -> dict[str, int]:
-        return await self._runner_helper().execute_batched_runs(**kwargs)
-
-    async def _execute_sequential_runs(self, **kwargs) -> dict[str, int]:
-        return await self._runner_helper().execute_sequential_runs(**kwargs)
-
-    async def _apply_graders(self, **kwargs) -> None:
-        await self._postprocessor_helper().apply_graders(**kwargs)
-
-    async def _save_optimization_report(self, **kwargs) -> None:
-        await self._postprocessor_helper().save_optimization_report(**kwargs)
-
-    async def _run_auto_regression_check(self, experiment_id: UUID, attempt=None) -> None:
-        await self._postprocessor_helper().run_auto_regression_check(experiment_id, attempt)
-
     async def execute(
         self, 
         experiment_id: UUID, 
@@ -731,25 +672,9 @@ class ExperimentService:
         require_queued: bool = False,
         expected_attempt: int | None = None,
     ) -> None:
-        """
-        Execute an experiment.
-        
-        This is the main orchestration method:
-        1. Load experiment config
-        2. Initialize inference engine
-        3. Load dataset (TriviaQA or sample)
-        4. Run inference for each sample (with optional batching/caching)
-        5. Compute per-run metrics (F1, exact match)
-        6. Log runs to database
-        7. Compute aggregate metrics and save Result
-        8. Update status
-        9. Store optimization report (profiling, cache stats, batch stats)
-        
-        Should be run as a background task.
-        """
+        """Execute an experiment attempt sequentially with per-case durability."""
         logger.info("[EXECUTE] Starting execution for experiment: %s", experiment_id)
         
-        # Step 1: Get experiment
         experiment_response = await self.get(experiment_id)
         if not experiment_response:
             error = f"Experiment {experiment_id} not found"
@@ -763,8 +688,12 @@ class ExperimentService:
             )
             from app.services.run_service import RunService
             from app.services.metrics_service import MetricsService
+            from app.services.benchmark_preflight import validate_benchmark
 
-            # Step 2: Initialize services for a new execution attempt.
+            runtime = self._runtime_helper()
+            runner = self._runner_helper()
+            postprocessor = self._postprocessor_helper()
+
             run_service = RunService(self.db)
             metrics_svc = MetricsService(self.db)
             current_attempt, exp_obj = await self._prepare_execution_attempt(
@@ -782,18 +711,16 @@ class ExperimentService:
                 await self._ensure_active_attempt(experiment_id, current_attempt)
             reasoning_method = experiment_response.config.reasoning_method.value
             logger.info("[EXECUTE] Reasoning method: %s", reasoning_method)
-            wall_start, opt_config, cache, profiler, opt_report = self._create_optimization_runtime(experiment_response)
-            from app.services.benchmark_preflight import validate_benchmark
-            validate_benchmark(experiment_response.config)
-            # Step 4: Load dataset.
-            examples = await self._load_examples(experiment_response, exp_obj)
-            cot_examples = await self._load_cot_examples(reasoning_method)
-            use_robustness_scoring = self._uses_robustness_scoring(
+            wall_start, opt_config, cache, profiler, opt_report = runtime.create_optimization_runtime(experiment_response)
+
+            examples = await runtime.load_examples(experiment_response, exp_obj)
+            cot_examples = await runtime.load_cot_examples(reasoning_method)
+            use_robustness_scoring = runner.uses_robustness_scoring(
                 experiment_response.config.dataset_name
             )
             if use_robustness_scoring:
                 logger.info("[EXECUTE] Robustness scoring enabled for adversarial dataset")
-            naive_prompt_template, cot_prompt_template, rag_prompt_template = await self._resolve_prompt_templates(
+            naive_prompt_template, cot_prompt_template, rag_prompt_template = await runtime.resolve_prompt_templates(
                 experiment_response=experiment_response,
                 reasoning_method=reasoning_method,
                 use_rag=False,
@@ -805,20 +732,22 @@ class ExperimentService:
             await self.db.commit()
             validate_benchmark(experiment_response.config, examples)
             for item in examples:
-                if reasoning_method == "cot":
+                prompt = (
                     cot_prompt_template.format(item["question"], cot_examples)
-                else:
-                    naive_prompt_template.format(item["question"])
+                    if reasoning_method == "cot"
+                    else naive_prompt_template.format(item["question"])
+                )
+                if len(prompt.encode()) > 8 * 1024:
+                    raise ValueError("Compiled prompt exceeds the 8 KiB hosted input budget")
 
-            engine, engine_type = self._initialize_engine(
+            engine, engine_type = runtime.initialize_engine(
                 experiment_response, custom_base_url=custom_base_url, custom_api_key=custom_api_key,
             )
             engine = BudgetedEngine(engine, deadline_at=deadline_at, ensure_active=ensure_active)
-            rag_config, use_rag, rag_pipeline, faithfulness_scorer = self._initialize_rag_runtime(experiment_response)
+            rag_config, use_rag, rag_pipeline, faithfulness_scorer = runtime.initialize_rag_runtime(experiment_response)
 
-            # Step 5: Prepare generation runtime.
-            gen_config, max_tokens = self._build_generation_config(experiment_response, reasoning_method)
-            react_agent = self._create_react_agent(
+            gen_config, max_tokens = runtime.build_generation_config(experiment_response, reasoning_method)
+            react_agent = runtime.create_react_agent(
                 experiment_response,
                 rag_pipeline=rag_pipeline,
                 engine=engine,
@@ -828,14 +757,9 @@ class ExperimentService:
                 react_agent.ensure_active = engine.check
                 react_agent.cancel_pending = engine.cancel_pending
 
-            # Step 6: Run inference.
             logger.info("[EXECUTE] Running inference for %s examples...", len(examples))
-            use_batching = (
-                opt_config.enable_batching
-                and reasoning_method != "react"
-            )
             await self._lock_active_attempt(experiment_id, current_attempt)
-            await self._persist_effective_execution_manifest(
+            await runtime.persist_effective_execution_manifest(
                 experiment_response=experiment_response,
                 exp_obj=exp_obj,
                 current_attempt=current_attempt,
@@ -844,7 +768,6 @@ class ExperimentService:
                 max_tokens=max_tokens,
                 examples=examples,
                 use_rag=use_rag,
-                use_batching=use_batching,
                 opt_config=opt_config,
             )
             await freeze_manifest(self.db, exp_obj, current_attempt)
@@ -853,63 +776,39 @@ class ExperimentService:
             async def persist_cases(records):
                 await self._save_completed_cases(experiment_id, current_attempt, records)
 
-            if use_batching and not use_rag:
-                batch_stats = await self._execute_batched_runs(
-                    experiment_id=experiment_id,
-                    experiment_response=experiment_response,
-                    examples=examples,
-                    reasoning_method=reasoning_method,
-                    cot_examples=cot_examples,
-                    gen_config=gen_config,
-                    max_tokens=max_tokens,
-                    engine=engine,
-                    cache=cache,
-                    profiler=profiler,
-                    metrics_svc=metrics_svc,
-                    run_service=run_service,
-                    current_attempt=current_attempt,
-                    batch_size=opt_config.batch_size,
-                    naive_prompt_template=naive_prompt_template,
-                    cot_prompt_template=cot_prompt_template,
-                    use_robustness_scoring=use_robustness_scoring,
-                    ensure_active=ensure_active,
-                    persist_cases=persist_cases,
-                )
-            else:
-                batch_stats = await self._execute_sequential_runs(
-                    experiment_id=experiment_id,
-                    experiment_response=experiment_response,
-                    examples=examples,
-                    reasoning_method=reasoning_method,
-                    cot_examples=cot_examples,
-                    gen_config=gen_config,
-                    max_tokens=max_tokens,
-                    engine=engine,
-                    cache=cache,
-                    profiler=profiler,
-                    metrics_svc=metrics_svc,
-                    run_service=run_service,
-                    current_attempt=current_attempt,
-                    use_batching=use_batching,
-                    use_rag=use_rag,
-                    use_robustness_scoring=use_robustness_scoring,
-                    rag_config=rag_config,
-                    rag_pipeline=rag_pipeline,
-                    faithfulness_scorer=faithfulness_scorer,
-                    react_agent=react_agent,
-                    naive_prompt_template=naive_prompt_template,
-                    cot_prompt_template=cot_prompt_template,
-                    rag_prompt_template=rag_prompt_template,
-                    react_prompt_template=ReActPromptTemplate,
-                    ensure_active=ensure_active,
-                    persist_cases=persist_cases,
-                )
+            batch_stats = await runner.execute_sequential_runs(
+                experiment_id=experiment_id,
+                experiment_response=experiment_response,
+                examples=examples,
+                reasoning_method=reasoning_method,
+                cot_examples=cot_examples,
+                gen_config=gen_config,
+                max_tokens=max_tokens,
+                engine=engine,
+                cache=cache,
+                profiler=profiler,
+                metrics_svc=metrics_svc,
+                run_service=run_service,
+                current_attempt=current_attempt,
+                use_rag=use_rag,
+                use_robustness_scoring=use_robustness_scoring,
+                rag_config=rag_config,
+                rag_pipeline=rag_pipeline,
+                faithfulness_scorer=faithfulness_scorer,
+                react_agent=react_agent,
+                naive_prompt_template=naive_prompt_template,
+                cot_prompt_template=cot_prompt_template,
+                rag_prompt_template=rag_prompt_template,
+                react_prompt_template=ReActPromptTemplate,
+                ensure_active=ensure_active,
+                persist_cases=persist_cases,
+            )
 
             await ensure_active()
             logger.info("[EXECUTE] Committing %s runs to database...", len(examples))
             await self.db.commit()
             await self._lock_active_attempt(experiment_id, current_attempt)
-            await self._apply_graders(
+            await postprocessor.apply_graders(
                 experiment_id=experiment_id,
                 experiment_response=experiment_response,
                 current_attempt=current_attempt,
@@ -921,9 +820,8 @@ class ExperimentService:
             attempt_record.status = "completed"
             attempt_record.completed_at = datetime.now(timezone.utc)
             await metrics_svc.compute_and_save(experiment_id, wall_clock_ms=wall_ms, attempt=current_attempt)
-            await self._save_optimization_report(
+            await postprocessor.save_optimization_report(
                 experiment_id=experiment_id,
-                engine=engine.engine,
                 opt_report=opt_report,
                 batch_stats={**batch_stats, "provider_calls": engine.calls},
                 cache=cache,
@@ -932,7 +830,7 @@ class ExperimentService:
             )
 
             await self._finish_active_attempt(experiment_id, current_attempt)
-            await self._run_auto_regression_check(experiment_id, current_attempt)
+            await postprocessor.run_auto_regression_check(experiment_id, current_attempt)
             logger.info(
                 "[EXECUTE] Execution completed (wall time: %.0fms)",
                 opt_report.total_wall_time_ms,

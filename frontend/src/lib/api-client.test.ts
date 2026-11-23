@@ -16,7 +16,7 @@ describe("read request transport", () => {
       }),
     );
     vi.stubGlobal("fetch", fetch);
-    await expect(fetchWithHandling("http://localhost:8000/api/v1/prompts"))
+    await expect(fetchWithHandling("http://localhost:8000/api/v1/prompt-library"))
       .rejects.toMatchObject({ statusCode: 401 } satisfies Partial<ApiError>);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -26,7 +26,7 @@ describe("read request transport", () => {
       .mockResolvedValueOnce(new Response("Unavailable", { status: 503 }))
       .mockResolvedValueOnce(new Response("OK", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
-    const response = await fetchWithHandling("http://localhost:8000/api/v1/prompts");
+    const response = await fetchWithHandling("http://localhost:8000/api/v1/prompt-library");
     expect(response.status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -43,7 +43,7 @@ describe("read request transport", () => {
     vi.stubGlobal("fetch", fetch);
     const controller = new AbortController();
     const pending = fetchWithHandling(
-      "http://localhost:8000/api/v1/prompts",
+      "http://localhost:8000/api/v1/prompt-library",
       { signal: controller.signal },
     );
     await started;

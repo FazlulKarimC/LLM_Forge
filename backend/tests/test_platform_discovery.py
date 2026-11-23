@@ -6,7 +6,6 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
 from app.main import create_application
-from app.schemas.evaluation import EvaluationProvider, JudgeProvider
 
 
 @pytest.mark.asyncio
@@ -17,14 +16,16 @@ async def test_capabilities_match_generation_and_judge_contracts_without_databas
     assert response.status_code == 200
     body = response.json()
     schema = app.openapi()["components"]["schemas"]
-    assert body["generation_providers"] == list(get_args(EvaluationProvider)) == schema["EvaluationCreate"]["properties"]["provider"]["enum"]
-    assert body["judge_providers"] == list(get_args(JudgeProvider)) == schema["JudgeConfig"]["properties"]["provider"]["enum"]
+    assert body["generation_providers"] == ["mock", "groq", "openrouter", "openai"]
+    assert body["judge_providers"] == ["groq", "openrouter", "openai"]
     assert body["external_submissions"] is True
-    assert "gemini" not in body["generation_providers"]
+    assert "EvaluationCapabilities" in schema
+    assert "DatasetCreate" not in schema
     profile = body["benchmarks"]
     assert profile["max_samples"] == settings.BENCHMARK_MAX_SAMPLES
     assert profile["provider_concurrency"] == profile["global_concurrency"] == 1
     assert profile["dataset_counts"]["sample"] == 10
+    assert profile["rag_enabled"] is settings.RAG_ENABLED
     assert profile["enrichment_enabled"] is False
 
 

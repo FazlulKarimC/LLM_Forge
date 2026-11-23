@@ -15,7 +15,6 @@ BASELINE_LINEAGE_CONFIG_KEYS = (
     "agent",
     "optimization",
     "graders",
-    "routing",
     "prompt_version_id",
     "num_samples",
 )
@@ -63,7 +62,6 @@ def build_effective_execution_manifest_entry(
     attempt: int,
     engine_type: str,
     provider: str,
-    routing_config: Any,
     configured_hyperparameters: Mapping[str, Any],
     effective_hyperparameters: Mapping[str, Any],
     dataset_hash: Optional[str],
@@ -75,7 +73,6 @@ def build_effective_execution_manifest_entry(
     execution_budget: Optional[Mapping[str, Any]] = None,
 ) -> tuple[dict[str, Any], str]:
     """Build a canonical effective-execution manifest entry and content hash."""
-    routing_payload = _mapping_or_dump(routing_config)
     optimization_payload = _mapping_or_dump(optimization) or {}
     configured_hp = dict(configured_hyperparameters)
     effective_hp = dict(effective_hyperparameters)
@@ -97,12 +94,6 @@ def build_effective_execution_manifest_entry(
         "attempt": attempt,
         "engine_type": engine_type,
         "provider": provider,
-        "routing": routing_payload,
-        "strict_comparison": (
-            (routing_payload or {}).get("strict_comparison", True)
-            if provider == "auto"
-            else None
-        ),
         "hyperparameters": effective_hp,
         "configured_hyperparameters": configured_hp,
         "adjustments": adjustments,

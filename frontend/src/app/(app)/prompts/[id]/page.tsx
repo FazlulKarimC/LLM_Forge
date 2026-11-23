@@ -3,7 +3,7 @@ import { use } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PromptWorkbench } from "@/features/prompts/components/prompt-workbench";
 import { ErrorMessage, errorText, panelClass } from "@/features/prompts/components/prompt-ui";
-import { getPrompt } from "@/lib/prompt-api";
+import { getPrompt } from "@/features/prompts/api/prompt-api";
 
 export default function PromptPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);

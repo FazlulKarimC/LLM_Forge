@@ -8,7 +8,7 @@ import {
   createProjectKey,
   listProjectKeys,
   revokeProjectKey,
-} from "@/lib/prompt-api";
+} from "../api/prompt-api";
 import { ErrorMessage, errorText, inputClass, panelClass } from "./prompt-ui";
 
 export function ProjectAPIKeys() {
@@ -18,6 +18,7 @@ export function ProjectAPIKeys() {
     queryFn: listProjectKeys,
   });
   const [name, setName] = useState("");
+  const [evaluationsRead, setEvaluationsRead] = useState(false);
   const [evaluations, setEvaluations] = useState(false);
   const [promptWrites, setPromptWrites] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
@@ -32,13 +33,14 @@ export function ProjectAPIKeys() {
     setSecret(null);
     setCopied(false);
     try {
-      const created = promptWrites
-        ? await createProjectKey(name.trim(), evaluations, true)
+      const created = promptWrites || evaluationsRead
+        ? await createProjectKey(name.trim(), evaluations, promptWrites, evaluationsRead)
         : evaluations
           ? await createProjectKey(name.trim(), true)
           : await createProjectKey(name.trim());
       setSecret(created.secret);
       setName("");
+      setEvaluationsRead(false);
       setEvaluations(false);
       setPromptWrites(false);
       await cache.invalidateQueries({ queryKey: scopedKey(["project-api-keys"]) });
@@ -76,11 +78,20 @@ export function ProjectAPIKeys() {
       <label className="flex gap-2 text-sm">
         <input
           type="checkbox"
+          checked={evaluationsRead}
+          disabled={pending}
+          onChange={(event) => setEvaluationsRead(event.target.checked)}
+        />
+        Allow reading SDK evaluations (evaluations:read)
+      </label>
+      <label className="flex gap-2 text-sm">
+        <input
+          type="checkbox"
           checked={evaluations}
           disabled={pending}
           onChange={(event) => setEvaluations(event.target.checked)}
         />
-        Allow evaluations for CI (evaluations:write)
+        Allow uploading evaluations (evaluations:write)
       </label>
       <label className="flex gap-2 text-sm">
         <input

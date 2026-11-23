@@ -16,7 +16,6 @@ def _experiment(**overrides):
         "provider": "auto",
         "hyperparameters": {"temperature": 0.1, "max_tokens": 150, "seed": 42},
         "num_samples": 10,
-        "routing": {"policy": "fallback_chain", "strict_comparison": True},
     }
     config.update(overrides.pop("config_updates", {}))
     return SimpleNamespace(
@@ -37,9 +36,8 @@ def test_same_baseline_lineage_requires_execution_defining_fields():
 def test_effective_execution_manifest_entry_is_canonical_and_hashed():
     entry, entry_hash = build_effective_execution_manifest_entry(
         attempt=3,
-        engine_type="auto (router)",
+        engine_type="hf_api",
         provider="auto",
-        routing_config={"policy": "fallback_chain", "strict_comparison": True},
         configured_hyperparameters={"temperature": 0.1, "max_tokens": 150, "seed": 7},
         effective_hyperparameters={"temperature": 0.1, "max_tokens": 512, "seed": 7},
         dataset_hash="dataset-hash",
@@ -47,10 +45,10 @@ def test_effective_execution_manifest_entry_is_canonical_and_hashed():
         sample_count=1,
         execution_mode="sequential",
         rag_enabled=False,
-        optimization={"enable_batching": False},
+        optimization={"enable_caching": False},
     )
 
-    assert entry["strict_comparison"] is True
+    assert entry["execution_mode"] == "sequential"
     assert entry["adjustments"]["max_tokens"] == {
         "configured": 150,
         "effective": 512,

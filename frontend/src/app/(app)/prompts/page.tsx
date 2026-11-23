@@ -10,7 +10,7 @@ import {
   errorText,
   inputClass,
 } from "@/features/prompts/components/prompt-ui";
-import { listPrompts } from "@/lib/prompt-api";
+import { listPrompts } from "@/features/prompts/api/prompt-api";
 export default function PromptsPage() {
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);

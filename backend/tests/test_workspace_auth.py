@@ -133,7 +133,7 @@ async def test_anonymous_api_is_protected_and_health_public(api):
     for url in [
         "/api/v1/workspaces",
         "/api/v1/experiments",
-        "/api/v1/prompts",
+        "/api/v1/prompt-library",
         "/api/v1/results/jobs/unknown",
     ]:
         assert (await client.get(url)).status_code == 401
@@ -171,12 +171,13 @@ async def test_two_users_and_same_user_projects_are_isolated(api):
     assert response.status_code == 201, response.text
     experiment_id = response.json()["id"]
     prompt = await client.post(
-        "/api/v1/prompts",
+        "/api/v1/prompt-library",
         headers=headers_a,
-        json={"name": "alice-prompt", "template_text": "Hello {question}"},
+        json={"name": "alice-prompt", "template_text": "Hello {{question}}"},
     )
     assert prompt.status_code == 201, prompt.text
-    prompt_id = prompt.json()["id"]
+    prompt_id = prompt.json()["prompt"]["id"]
+    prompt_version_id = prompt.json()["version"]["id"]
     async with sessions() as db:
         experiment = (await db.execute(select(Experiment))).scalar_one()
         experiment.status = ExperimentStatus.COMPLETED
@@ -210,7 +211,9 @@ async def test_two_users_and_same_user_projects_are_isolated(api):
     assert (await client.get("/api/v1/experiments", headers=headers_b)).json()[
         "total"
     ] == 0
-    assert (await client.get("/api/v1/prompts", headers=headers_b)).json() == []
+    assert (await client.get("/api/v1/prompt-library", headers=headers_b)).json()[
+        "total"
+    ] == 0
     assert (await client.get("/api/v1/experiments/stats", headers=headers_b)).json()[
         "total"
     ] == 0
@@ -219,7 +222,7 @@ async def test_two_users_and_same_user_projects_are_isolated(api):
     ).status_code == 404
     for path in [
         f"/experiments/{experiment_id}",
-        f"/prompts/{prompt_id}",
+        f"/prompt-library/{prompt_id}",
         f"/results/{experiment_id}/metrics",
         f"/results/{experiment_id}/runs",
         f"/results/{experiment_id}/export",
@@ -241,12 +244,12 @@ async def test_two_users_and_same_user_projects_are_isolated(api):
     ).status_code in (400, 404)
     assert (
         await client.post(
-            "/api/v1/prompts",
+            f"/api/v1/prompt-library/{prompt_id}/versions",
             headers=headers_b,
-            json={"name": "stolen", "template_text": "changed", "parent_id": prompt_id},
+            json={"template_text": "changed"},
         )
     ).status_code == 404
-    payload["config"]["prompt_version_id"] = prompt_id
+    payload["config"]["prompt_version_id"] = prompt_version_id
     assert (
         await client.post("/api/v1/experiments", headers=headers_b, json=payload)
     ).status_code == 400

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { canonicalJSON, type PromptVersion } from "@/lib/prompt-api";
+import { canonicalJSON, type PromptVersion } from "../api/prompt-api";
 import { inputClass } from "./prompt-ui";
 
 function content(version: PromptVersion) {

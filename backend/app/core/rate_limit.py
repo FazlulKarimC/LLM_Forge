@@ -93,20 +93,6 @@ def _get_client_ip(request: Request) -> str:
     return str(forwarded_ips[-1])
 
 
-def rate_limit_response(message: str, retry_after: int) -> JSONResponse:
-    """Create a 429 Too Many Requests response."""
-    return JSONResponse(
-        status_code=429,
-        content={
-            "error": True,
-            "message": message,
-            "retry_after": retry_after,
-            "status_code": 429,
-        },
-        headers={"Retry-After": str(retry_after)},
-    )
-
-
 async def check_create_rate_limit(request: Request) -> None:
     """Rate limit check for experiment creation."""
     ip = _get_client_ip(request)

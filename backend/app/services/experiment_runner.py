@@ -232,31 +232,6 @@ class ExperimentRunExecutor:
 
         return None
 
-    def score_semantic_similarity(self, parsed_answer: Optional[str], expected_answer: Optional[str], profiler):
-        """Compute cosine similarity between predicted and expected answers."""
-        if not parsed_answer or not expected_answer:
-            return None
-
-        try:
-            with profiler.section("semantic_similarity"):
-                from app.services.rag_service import EmbeddingService as _ES
-
-                emb_svc = _ES()
-                embeddings = emb_svc.embed([parsed_answer, expected_answer])
-                if len(embeddings) != 2:
-                    return None
-
-                norm_a = np.linalg.norm(embeddings[0])
-                norm_b = np.linalg.norm(embeddings[1])
-                if norm_a == 0 or norm_b == 0:
-                    return 0.0
-
-                cos_sim = float(np.dot(embeddings[0], embeddings[1]) / (norm_a * norm_b))
-                return max(0.0, min(1.0, cos_sim))
-        except Exception as exc:
-            logger.warning("[EXECUTE]   Semantic similarity failed: %s", exc)
-            return None
-
     async def build_agent_run_record(
         self,
         item,
@@ -473,164 +448,6 @@ class ExperimentRunExecutor:
         await run_service.create_runs_batch(experiment_id, runs_batch_data)
         runs_batch_data.clear()
 
-    async def execute_batched_runs(
-        self,
-        *,
-        experiment_id: UUID,
-        experiment_response: ExperimentResponse,
-        examples,
-        reasoning_method: str,
-        cot_examples,
-        gen_config,
-        max_tokens: int,
-        engine,
-        cache,
-        profiler,
-        metrics_svc,
-        run_service,
-        current_attempt: int,
-        batch_size: int,
-        naive_prompt_template,
-        cot_prompt_template,
-        use_robustness_scoring: bool,
-        ensure_active=None,
-        persist_cases=None,
-    ) -> dict[str, int]:
-        """Execute the non-RAG non-agent fast path using batched generation."""
-        logger.info("[EXECUTE] Using batched execution (batch_size=%s)", batch_size)
-        batch_stats = {"batches_processed": 0, "total_prompts_batched": 0}
-        cache_seed = self.generation_seed(gen_config)
-
-        for batch_start in range(0, len(examples), batch_size):
-            if ensure_active:
-                await ensure_active()
-            batch_end = min(batch_start + batch_size, len(examples))
-            batch_items = examples[batch_start:batch_end]
-            logger.info(
-                "[EXECUTE] Batch %s: examples %s-%s",
-                batch_start // batch_size + 1,
-                batch_start + 1,
-                batch_end,
-            )
-
-            prompts = []
-            cached_results = {}
-            uncached_indices = []
-
-            with profiler.section("prompt_build"):
-                for local_idx, item in enumerate(batch_items):
-                    if reasoning_method == "cot":
-                        prompt = cot_prompt_template.format(item["question"], cot_examples)
-                    else:
-                        prompt = naive_prompt_template.format(item["question"])
-                    prompts.append(prompt)
-
-                    if not cache:
-                        uncached_indices.append(local_idx)
-                        continue
-
-                    with profiler.section("cache_lookup"):
-                        cached = cache.get(
-                            prompt,
-                            experiment_response.config.model_name,
-                            max_tokens,
-                            gen_config.temperature,
-                            cache_seed,
-                        )
-                    if cached:
-                        cached_results[local_idx] = cached
-                        logger.info("[EXECUTE]   Cache HIT for example %s", batch_start + local_idx + 1)
-                    else:
-                        uncached_indices.append(local_idx)
-
-            uncached_prompts = [prompts[idx] for idx in uncached_indices]
-            batch_gen_results = []
-            if uncached_prompts:
-                with profiler.section("api_call"):
-                    batch_gen_results = await run_blocking(
-                        engine.generate_batch,
-                        uncached_prompts,
-                        gen_config,
-                    )
-                if ensure_active:
-                    await ensure_active()
-
-                if cache:
-                    for uncached_idx, gen_result in zip(uncached_indices, batch_gen_results):
-                        cache.put(
-                            prompts[uncached_idx],
-                            experiment_response.config.model_name,
-                            max_tokens,
-                            gen_config.temperature,
-                            cache_seed,
-                            gen_result,
-                        )
-
-            gen_results_iterator = iter(batch_gen_results)
-            all_results = []
-            for local_idx in range(len(batch_items)):
-                if local_idx in cached_results:
-                    all_results.append(cached_usage(cached_results[local_idx]))
-                else:
-                    all_results.append(next(gen_results_iterator))
-
-            runs_batch_data = []
-            for local_idx, (item, result) in enumerate(zip(batch_items, all_results)):
-                with profiler.section("parsing"):
-                    if reasoning_method == "cot":
-                        parsed_answer, parse_method = cot_prompt_template.parse_response_with_method(result.text)
-                    else:
-                        parsed_answer, parse_method = naive_prompt_template.parse_response_with_method(result.text)
-
-                with profiler.section("metrics"):
-                    score_result = self.score_response(
-                        item=item,
-                        raw_output=result.text,
-                        parsed_answer=parsed_answer,
-                        metrics_svc=metrics_svc,
-                        use_robustness_scoring=use_robustness_scoring,
-                    )
-
-                runs_batch_data.append(
-                    build_run_record(
-                        example_id=item["id"],
-                        attempt=current_attempt,
-                        prompt=prompts[local_idx],
-                        raw_output=result.text,
-                        expected_output=item["answer"],
-                        is_correct=score_result["is_correct"],
-                        score=score_result["score"],
-                        is_exact_match=score_result["is_exact_match"],
-                        is_substring_match=score_result["is_substring_match"],
-                        parsed_answer=parsed_answer,
-                        match_alias=score_result["match_alias"],
-                        tokens_input=result.tokens_input,
-                        tokens_output=result.tokens_output,
-                        latency_ms=result.latency_ms,
-                        gpu_memory_mb=result.gpu_memory_mb,
-                        served_provider=result.served_provider,
-                        routing_reason=result.routing_reason,
-                        cost_usd=result.cost_usd,
-                        failure_mode=result.failure_mode,
-                        error_message=result.error_message,
-                        grader_results=score_result["grader_results"],
-                        run_metadata={"parse_method": parse_method, **generation_metadata(item, result, experiment_response.config, cache_hit=local_idx in cached_results)},
-                    )
-                )
-
-            if runs_batch_data:
-                if ensure_active:
-                    await ensure_active()
-                if persist_cases:
-                    await persist_cases(runs_batch_data)
-                else:
-                    await run_service.create_runs_batch(experiment_id, runs_batch_data)
-
-            batch_stats["batches_processed"] += 1
-            batch_stats["total_prompts_batched"] += len(batch_items)
-
-        return batch_stats
-
     async def execute_sequential_runs(
         self,
         *,
@@ -647,7 +464,6 @@ class ExperimentRunExecutor:
         metrics_svc,
         run_service,
         current_attempt: int,
-        use_batching: bool,
         use_rag: bool,
         use_robustness_scoring: bool,
         rag_config,
@@ -661,10 +477,7 @@ class ExperimentRunExecutor:
         ensure_active=None,
         persist_cases=None,
     ) -> dict[str, int]:
-        """Execute the sequential path used by RAG and agent experiments."""
-        if use_batching:
-            logger.info("[EXECUTE] Batching disabled for RAG/agent execution")
-
+        """Execute experiment examples sequentially with per-case durability."""
         runs_batch_data: List[dict[str, Any]] = []
         for index, item in enumerate(examples):
             if ensure_active:

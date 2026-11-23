@@ -38,14 +38,11 @@ async def _execute_inline(
     custom_api_key: Optional[str] = None,
     expected_attempt: int | None = None,
 ) -> None:
-    """
-    Execute experiment inline using a fresh DB session.
-    Used as fallback when Redis/RQ is unavailable.
-    """
+    """Execute an experiment inline using a fresh DB session."""
     from app.core.database import async_session_maker
     
     try:
-        logger.info(f"[INLINE] Running experiment {experiment_id} inline (no Redis)")
+        logger.info("[INLINE] Running experiment %s inline", experiment_id)
         async with async_session_maker() as session:
             svc = ExperimentService(session)
             await svc.execute(
@@ -182,13 +179,7 @@ async def run_experiment(
     x_custom_llm_base: Optional[str] = Header(None, alias="X-Custom-LLM-Base"),
     x_custom_llm_key: Optional[str] = Header(None, alias="X-Custom-LLM-Key"),
 ):
-    """
-    Trigger experiment execution.
-    
-    Uses the task dispatch abstraction to decide between RQ (Upstash)
-    and inline (BackgroundTasks) execution based on health, circuit
-    breaker state, and worker liveness.
-    """
+    """Trigger inline background experiment execution."""
     service = ExperimentService(db)
     experiment = await service.get(experiment_id)
     
@@ -233,28 +224,14 @@ async def run_experiment(
         raise HTTPException(409, str(exc)) from exc
     await db.commit()
     
-    try:
-        from app.core.task_dispatch import dispatch_experiment
-        result = await dispatch_experiment(
-            background_tasks, 
-            experiment_id,
-            db=db,
-            custom_base_url=x_custom_llm_base, 
-            custom_api_key=x_custom_llm_key,
-            expected_attempt=expected_attempt,
-        )
-        logger.info(
-            "Experiment %s → %s (reason=%s)",
-            experiment_id, result.backend_used, result.fallback_reason,
-        )
-    except Exception as e:
-        logger.error("Dispatch failed, rolling back to FAILED: %s", e)
-        await service._fail_active_attempt(
-            experiment_id,
-            "Failed to start execution: task queue unavailable",
-            attempt=expected_attempt,
-        )
-        raise
+    background_tasks.add_task(
+        _execute_inline,
+        experiment_id,
+        custom_base_url=x_custom_llm_base,
+        custom_api_key=x_custom_llm_key,
+        expected_attempt=expected_attempt,
+    )
+    logger.info("Experiment %s queued for inline execution", experiment_id)
     
     response = await service.get(experiment_id)
     # FastAPI closes request dependencies after BackgroundTasks finish. Release

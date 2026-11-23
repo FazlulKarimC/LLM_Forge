@@ -80,19 +80,6 @@ async def reserve_execution(db, *, project_id, kind, resource_id, attempt=None):
             "Server is busy with another benchmark or model job. Try again after it finishes.",
             headers={"Retry-After": "30"},
         )
-    from app.models.evaluation_execution import EvaluationExecution
-
-    executions = EvaluationExecution.__table__
-    if await db.scalar(
-        select(executions.c.id)
-        .where(executions.c.status == "running", executions.c.lease_until > now)
-        .limit(1)
-    ):
-        raise HTTPException(
-            429,
-            "Server is busy with a legacy evaluation. Try again after it finishes.",
-            headers={"Retry-After": "30"},
-        )
     await db.execute(delete(table).where(table.c.expires_at < now - timedelta(days=1)))
     deadline = now + timedelta(seconds=settings.BENCHMARK_MAX_SECONDS)
     reservation = BenchmarkReservation(

@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select
 
 from app.models.experiment import Experiment
-from app.core.task_dispatch import DispatchResult
 from app.schemas.experiment import ExperimentStatus
 from app.services.experiment_service import ExecutionInterrupted, ExperimentService
 from tests.support import bootstrap, login
@@ -135,15 +134,15 @@ async def test_rerun_dispatches_a_new_attempt_token(api, monkeypatch):
         },
     )
     experiment_id = created.json()["id"]
-    dispatch = AsyncMock(return_value=DispatchResult(backend_used="inline"))
-    monkeypatch.setattr("app.core.task_dispatch.dispatch_experiment", dispatch)
+    inline_mock = AsyncMock()
+    monkeypatch.setattr("app.api.experiments._execute_inline", inline_mock)
 
     for expected_attempt in (1, 2):
         started = await client.post(
             f"/api/v1/experiments/{experiment_id}/run", headers=headers
         )
         assert started.status_code == 200, started.text
-        assert dispatch.call_args.kwargs["expected_attempt"] == expected_attempt
+        assert inline_mock.call_args.kwargs["expected_attempt"] == expected_attempt
         stopped = await client.post(
             f"/api/v1/experiments/{experiment_id}/interrupt", headers=headers
         )

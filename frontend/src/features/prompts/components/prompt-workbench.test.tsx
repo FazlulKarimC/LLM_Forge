@@ -11,7 +11,7 @@ import { PromptWorkbench } from "./prompt-workbench";
 import { PromptPlayground } from "./prompt-playground";
 import { ProjectAPIKeys } from "./project-api-keys";
 import { VersionComparison } from "./version-comparison";
-import type { PromptDetail } from "@/lib/prompt-api";
+import type { PromptDetail } from "../api/prompt-api";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -30,9 +30,9 @@ const mocks = vi.hoisted(() => ({
   revokeProjectKey: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("@/lib/prompt-api", async () => ({
-  ...(await vi.importActual<typeof import("@/lib/prompt-api")>(
-    "@/lib/prompt-api",
+vi.mock("../api/prompt-api", async () => ({
+  ...(await vi.importActual<typeof import("../api/prompt-api")>(
+    "../api/prompt-api",
   )),
   ...mocks,
 }));
@@ -455,7 +455,7 @@ describe("project SDK keys", () => {
     });
     wrap(<ProjectAPIKeys />);
     const capability = screen.getByLabelText(
-      "Allow evaluations for CI (evaluations:write)",
+      "Allow uploading evaluations (evaluations:write)",
     );
     expect(capability).not.toBeChecked();
     fireEvent.click(capability);
@@ -467,6 +467,25 @@ describe("project SDK keys", () => {
       expect(mocks.createProjectKey).toHaveBeenCalledWith("CI", true),
     );
     await waitFor(() => expect(capability).not.toBeChecked());
+  });
+  it("allows creating a read-only evaluations key", async () => {
+    mocks.createProjectKey.mockResolvedValue({
+      id: "k2",
+      secret: "lf_live_read",
+      name: "Viewer",
+    });
+    wrap(<ProjectAPIKeys />);
+    const readCap = screen.getByLabelText(
+      "Allow reading SDK evaluations (evaluations:read)",
+    );
+    fireEvent.click(readCap);
+    fireEvent.change(screen.getByLabelText("Key name"), {
+      target: { value: "Viewer" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
+    await waitFor(() =>
+      expect(mocks.createProjectKey).toHaveBeenCalledWith("Viewer", false, false, true),
+    );
   });
   it("shows a new key once and removes it from the page when dismissed", async () => {
     mocks.createProjectKey.mockResolvedValue({

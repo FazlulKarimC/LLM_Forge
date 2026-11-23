@@ -46,6 +46,11 @@ data/processed/
 .coverage
 htmlcov/
 artifacts/
+backend/artifacts/
+frontend/artifacts/
+.codex-logs/
+.agents/
+sdk/python/build/
 
 # Python Virtual Environment
 venv/

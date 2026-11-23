@@ -94,10 +94,10 @@ class TestExperimentCoreEndpoints:
         assert response.status_code == 404
 
     def test_prompt_routes_are_mounted_once(self):
-        """Prompt routes should live at /api/v1/prompts, not /api/v1/prompts/prompts."""
+        """Prompt routes should live at /api/v1/prompt-library without duplicate nesting."""
         paths = app.openapi()["paths"]
-        assert "/api/v1/prompts" in paths
-        assert "/api/v1/prompts/prompts" not in paths
+        assert "/api/v1/prompt-library" in paths
+        assert "/api/v1/prompt-library/prompts" not in paths
 
 
 class TestExperimentRunCustomHeaders:
@@ -105,10 +105,9 @@ class TestExperimentRunCustomHeaders:
 
     @patch('app.api.experiments.ExperimentService.get')
     @patch('app.api.experiments.ExperimentService.queue_for_execution')
-    @patch('app.core.task_dispatch.dispatch_experiment')
-    def test_run_experiment_with_custom_headers(self, mock_dispatch, mock_queue, mock_get, client):
+    @patch('app.api.experiments._execute_inline', new_callable=AsyncMock)
+    def test_run_experiment_with_custom_headers(self, mock_inline, mock_queue, mock_get, client):
         """Test /run endpoint parses the custom headers correctly."""
-        from app.core.task_dispatch import DispatchResult
 
         class MockHyperParams:
             temperature = 0.1
@@ -146,7 +145,6 @@ class TestExperimentRunCustomHeaders:
         )
         mock_get.return_value = mock_exp
         mock_queue.return_value = 1
-        mock_dispatch.return_value = DispatchResult(backend_used="inline")
 
         headers = {
             "X-Custom-LLM-Base": "http://mock-base.local/v1",
@@ -159,9 +157,9 @@ class TestExperimentRunCustomHeaders:
         )
         assert run_resp.status_code == 200, run_resp.text
         
-        # Verify dispatch was called with custom headers
-        mock_dispatch.assert_called_once()
-        call_kwargs = mock_dispatch.call_args
+        # Verify inline task was scheduled with custom headers
+        mock_inline.assert_called_once()
+        call_kwargs = mock_inline.call_args
         assert call_kwargs.kwargs.get("custom_base_url") == "http://mock-base.local/v1"
         assert call_kwargs.kwargs.get("custom_api_key") == "mock-api-key"
         assert call_kwargs.kwargs.get("expected_attempt") == 1

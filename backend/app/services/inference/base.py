@@ -10,7 +10,6 @@ Supported Engines:
 - GroqEngine: Groq (fast inference)
 - OpenAIEngine: Custom OpenAI-compatible endpoints
 - MockEngine: Deterministic mock for testing
-- ProviderRouter: Multi-provider routing with fallback
 """
 
 from abc import ABC, abstractmethod

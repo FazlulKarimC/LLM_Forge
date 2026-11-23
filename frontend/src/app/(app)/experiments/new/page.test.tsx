@@ -105,13 +105,20 @@ describe("NewExperimentPage", () => {
     });
   });
 
-  it("submits strict comparison routing by default for auto provider experiments", async () => {
+  it("creates an auto provider experiment cleanly and supports dynamic RAG enablement", async () => {
+    apiMocks.getBenchmarkProfile.mockResolvedValueOnce({
+      max_samples: 20, max_provider_calls: 20, max_seconds: 300, call_timeout_seconds: 30,
+      react_max_samples: 5, react_max_iterations: 3, global_concurrency: 1, provider_concurrency: 1,
+      rag_enabled: true, enrichment_enabled: false, dataset_counts: { trivia_qa: 100, sample: 10 },
+    });
     const { container } = renderPage();
 
-    expect(screen.getByLabelText(/strict comparison mode/i)).toBeChecked();
-
+    expect(await screen.findByText(/Local RAG is enabled via RAG_ENABLED=true/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/benchmark name/i), {
-      target: { value: "Strict routing" },
+      target: { value: "Auto adapter run" },
+    });
+    fireEvent.change(screen.getByLabelText(/retrieval method/i), {
+      target: { value: "naive" },
     });
     fireEvent.submit(container.querySelector("form")!);
 
@@ -119,12 +126,8 @@ describe("NewExperimentPage", () => {
 
     const request = apiMocks.createExperiment.mock.calls[0][0];
     expect(request.config.provider).toBe("auto");
-    expect(request.config.routing).toMatchObject({
-      policy: "fallback_chain",
-      epsilon: 0.15,
-      exploration_window: 10,
-      strict_comparison: true,
-    });
+    expect(request.config.rag).toEqual({ retrieval_method: "naive", top_k: 5 });
+    expect(request.config.routing).toBeUndefined();
   });
 
   it("shows actual selected cases and rejects excessive hosted work", async () => {

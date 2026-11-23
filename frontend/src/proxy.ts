@@ -1,7 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-const protectedRoute = createRouteMatcher(["/dashboard(.*)", "/experiments(.*)", "/prompts(.*)", "/datasets(.*)", "/evaluations(.*)", "/settings(.*)"]);
+const protectedRoute = createRouteMatcher(["/dashboard(.*)", "/experiments(.*)", "/prompts(.*)", "/evaluations(.*)", "/settings(.*)"]);
 const clerkProxy = clerkMiddleware(async (auth, request) => {
   if (protectedRoute(request)) await auth.protect();
 }, { signInUrl: "/sign-in", signUpUrl: "/sign-up" });

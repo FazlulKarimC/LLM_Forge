@@ -117,15 +117,17 @@ export const createProjectKey = (
   name: string,
   evaluations = false,
   promptWrites = false,
+  evaluationsRead = false,
 ) =>
   fetchAPI<ProjectKey & { secret: string }>(
     "/project-keys",
     json("POST", {
       name,
-      ...(evaluations || promptWrites
+      ...(evaluations || evaluationsRead || promptWrites
         ? {
             scopes: [
               "prompts:read",
+              ...(evaluationsRead ? ["evaluations:read"] : []),
               ...(evaluations ? ["evaluations:write"] : []),
               ...(promptWrites ? ["prompts:write"] : []),
             ],

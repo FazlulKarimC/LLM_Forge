@@ -350,16 +350,14 @@ export function ExperimentProfileDashboard({ experimentId, attempt }: { experime
 
   const sections = Object.entries(profile.profiling_summary || {});
   const hasCache = profile.cache_stats.hits !== undefined || profile.cache_stats.misses !== undefined;
-  const hasBatch = profile.batch_stats.batches_processed !== undefined;
 
   return (
     <Panel>
-      <PanelHeader label="Optimization" title="Execution profile" description="Profiling data from batching, caching, and per-phase execution timing." />
+      <PanelHeader label="Optimization" title="Execution profile" description="Profiling data from caching and per-phase execution timing." />
       <div className="panel-body space-y-4">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           <MetricCard label="Wall time" value={<AnimatedNumber value={(profile.total_wall_time_ms ?? 0) / 1000} decimals={2} suffix=" s" className="text-3xl" />} detail="End-to-end execution time" />
           {hasCache ? <MetricCard label="Cache hit rate" tone="accent" value={<AnimatedNumber value={(profile.cache_stats.hit_rate ?? 0) * 100} suffix="%" className="text-3xl" />} detail={`${profile.cache_stats.hits ?? 0} hits / ${profile.cache_stats.misses ?? 0} misses`} /> : null}
-          {hasBatch ? <MetricCard label="Batches" tone="success" value={<AnimatedNumber value={profile.batch_stats.batches_processed ?? 0} className="text-3xl" />} detail={`${profile.batch_stats.total_prompts_batched ?? 0} prompts batched`} /> : null}
         </div>
 
         {sections.length ? (

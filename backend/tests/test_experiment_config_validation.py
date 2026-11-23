@@ -3,7 +3,7 @@ Experiment Config Schema Validation Tests
 
 Unit-level schema validation tests (no HTTP, no DB) for edge cases
 in ExperimentConfig, AgentConfig, GradersConfig, RegressionConfig,
-OptimizationConfig, and RoutingConfig.
+and OptimizationConfig.
 """
 
 import pytest
@@ -21,7 +21,6 @@ from app.schemas.experiment import (
     RegressionConfig,
     ReasoningMethod,
     RetrievalMethod,
-    RoutingConfig,
 )
 
 
@@ -141,23 +140,23 @@ class TestNumSamples:
 # ── OptimizationConfig ──────────────────────────────────────────────────
 
 class TestOptimizationConfig:
-    """Batch size boundary validation."""
+    """Cache size boundary validation."""
 
-    def test_batch_size_one_accepted(self):
-        opt = OptimizationConfig(enable_batching=True, batch_size=1)
-        assert opt.batch_size == 1
+    def test_cache_size_min_accepted(self):
+        opt = OptimizationConfig(enable_caching=True, cache_max_size=16)
+        assert opt.cache_max_size == 16
 
-    def test_batch_size_32_accepted(self):
-        opt = OptimizationConfig(enable_batching=True, batch_size=32)
-        assert opt.batch_size == 32
+    def test_cache_size_max_accepted(self):
+        opt = OptimizationConfig(enable_caching=True, cache_max_size=2048)
+        assert opt.cache_max_size == 2048
 
-    def test_batch_size_zero_rejected(self):
+    def test_cache_size_below_min_rejected(self):
         with pytest.raises(ValidationError):
-            OptimizationConfig(enable_batching=True, batch_size=0)
+            OptimizationConfig(enable_caching=True, cache_max_size=15)
 
-    def test_batch_size_33_rejected(self):
+    def test_cache_size_above_max_rejected(self):
         with pytest.raises(ValidationError):
-            OptimizationConfig(enable_batching=True, batch_size=33)
+            OptimizationConfig(enable_caching=True, cache_max_size=2049)
 
 
 # ── GradersConfig ────────────────────────────────────────────────────────
@@ -212,24 +211,3 @@ class TestRegressionConfig:
         """Negative deltas are intentional — represent tolerated degradation."""
         rc = RegressionConfig(accuracy_min_delta=-0.10)
         assert rc.accuracy_min_delta == -0.10
-
-
-# ── RoutingConfig ────────────────────────────────────────────────────────
-
-class TestRoutingConfig:
-    """Routing policy validation."""
-
-    @pytest.mark.parametrize("policy", [
-        "fallback_chain", "cheapest_first", "fastest_first", "adaptive",
-    ])
-    def test_valid_policies_accepted(self, policy):
-        rc = RoutingConfig(policy=policy)
-        assert rc.policy == policy
-
-    def test_epsilon_boundaries(self):
-        RoutingConfig(epsilon=0.0)
-        RoutingConfig(epsilon=1.0)
-        with pytest.raises(ValidationError):
-            RoutingConfig(epsilon=1.1)
-        with pytest.raises(ValidationError):
-            RoutingConfig(epsilon=-0.01)

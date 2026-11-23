@@ -46,3 +46,9 @@ async def get_evaluation_project(key: ProjectAPIKey = Depends(get_sdk_key)) -> U
     if "evaluations:write" not in key.scopes:
         raise HTTPException(403, "Create a project API key with evaluations:write in Settings to use this endpoint")
     return key.project_id
+
+
+async def get_evaluation_read_project(key: ProjectAPIKey = Depends(get_sdk_key)) -> UUID:
+    if "evaluations:read" not in key.scopes and "evaluations:write" not in key.scopes:
+        raise HTTPException(403, "Create a project API key with evaluations:read or evaluations:write in Settings to use this endpoint")
+    return key.project_id

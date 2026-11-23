@@ -5,11 +5,11 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   getEvaluationCases, getEvaluationCase, isActive, type EvaluationSummary,
-} from "@/lib/evaluation-api";
-import { ResultsGrid } from "@/components/evaluations/evaluation-results";
+} from "../api/evaluation-api";
+import { ResultsGrid } from "./evaluation-results";
 import { scopedKey } from "@/features/shared/query-keys";
 import { PageControls } from "@/components/ui/page-controls";
-import { errorText } from "@/components/prompts/prompt-ui";
+import { errorText } from "@/features/prompts/components/prompt-ui";
 
 const PAGE_SIZE = 25;
 

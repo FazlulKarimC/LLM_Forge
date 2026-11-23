@@ -75,18 +75,11 @@ const reasoningOptions: readonly ExperimentBuilderOption[] = [
 ] as const;
 
 const providerOptions: readonly ExperimentBuilderOption[] = [
-  { value: "auto", label: "Auto router", description: "Pin one configured provider for this attempt; cross-provider fallback is disabled" },
+  { value: "auto", label: "Auto (first configured)", description: "Select the first configured provider adapter (HF -> OpenRouter -> Groq)" },
   { value: "hf_api", label: "Hugging Face API", description: "Remote inference with provider-specific availability and quotas" },
   { value: "openrouter", label: "OpenRouter", description: "Use an OpenRouter model ID supported by your account" },
   { value: "groq", label: "Groq", description: "Use a Groq model ID supported by your account" },
   { value: "custom", label: "Custom endpoint (dev only)", description: "Your own OpenAI-compatible endpoint for local or development-only testing" },
-] as const;
-
-const routingPolicyOptions: readonly ExperimentBuilderOption[] = [
-  { value: "fallback_chain", label: "Fallback chain", description: "Try the primary provider first and fall back only on transient failures" },
-  { value: "cheapest_first", label: "Cheapest first", description: "Prefer the lowest-cost provider based on per-request cost tracking" },
-  { value: "fastest_first", label: "Fastest first", description: "Prefer the lowest-latency provider based on accumulated telemetry" },
-  { value: "adaptive", label: "Adaptive", description: "Explore early, then exploit the best composite score for latency, cost, and error rate" },
 ] as const;
 
 const retrievalOptions: readonly ExperimentBuilderOption[] = [
@@ -163,14 +156,8 @@ export default function NewExperimentPage() {
     rag_top_k: 5,
     agent_max_iterations: 3,
     agent_tools: ["wikipedia_search", "calculator"],
-    enable_batching: false,
-    batch_size: 1,
     enable_caching: false,
     cache_max_size: 256,
-    routing_policy: "fallback_chain" as "fallback_chain" | "cheapest_first" | "fastest_first" | "adaptive",
-    routing_epsilon: 0.15,
-    routing_exploration_window: 10,
-    routing_strict_comparison: true,
     enable_regression: false,
     regression_accuracy_min_delta: -0.05,
     regression_f1_min_delta: -0.05,
@@ -194,7 +181,6 @@ export default function NewExperimentPage() {
     mutationFn: ({ request }: { request: CreateExperimentRequest; shouldRun: boolean }) => createExperiment(request),
     onSuccess: async (experiment, variables) => {
       queryClient.invalidateQueries({ queryKey: ["experiments"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
 
       if (variables.shouldRun) {
         try {
@@ -255,28 +241,16 @@ export default function NewExperimentPage() {
       setValidationError("Reduce the ReAct iteration limit to the hosted maximum.");
       return;
     }
-    if (formData.retrieval_method !== "none") {
-      setValidationError("Hosted RAG is temporarily unavailable while retrieval call budgets are added.");
+    if (formData.retrieval_method !== "none" && !profile?.rag_enabled) {
+      setValidationError("RAG is local-only (set RAG_ENABLED=true locally with Qdrant).");
       return;
     }
-    if (!formData.routing_strict_comparison || maxCalls > (profile?.max_provider_calls ?? 20)) {
-      setValidationError("Use strict comparison routing and reduce the requested provider calls.");
-      return;
-    }
-    if (formData.enable_batching && (formData.batch_size < 1 || formData.batch_size > 32)) {
-      setValidationError("Batch size must be between 1 and 32.");
+    if (maxCalls > (profile?.max_provider_calls ?? 20)) {
+      setValidationError("Reduce the requested provider calls to stay within the benchmark budget.");
       return;
     }
     if (formData.enable_caching && (formData.cache_max_size < 16 || formData.cache_max_size > 2048)) {
       setValidationError("Cache size must be between 16 and 2,048.");
-      return;
-    }
-    if (formData.routing_epsilon < 0 || formData.routing_epsilon > 1) {
-      setValidationError("Adaptive router epsilon must be between 0 and 1.");
-      return;
-    }
-    if (formData.routing_exploration_window < 1 || formData.routing_exploration_window > 50) {
-      setValidationError("Adaptive router exploration window must be between 1 and 50.");
       return;
     }
     if (formData.regression_min_overlap_ratio < 0 || formData.regression_min_overlap_ratio > 1) {
@@ -290,10 +264,6 @@ export default function NewExperimentPage() {
 
     setValidationError(null);
     setRunError(null);
-
-    if (formData.model_name === "custom_hosted") {
-
-    }
 
     const config: ExperimentConfig = {
       model_name: formData.model_name === "custom_hosted" ? customModelId : formData.model_name,
@@ -322,22 +292,11 @@ export default function NewExperimentPage() {
       };
     }
 
-    if (formData.enable_batching || formData.enable_caching) {
+    if (formData.enable_caching) {
       config.optimization = {
-        enable_batching: formData.enable_batching,
-        batch_size: formData.batch_size,
         enable_caching: formData.enable_caching,
         cache_max_size: formData.cache_max_size,
         enable_profiling: true,
-      };
-    }
-
-    if (formData.provider === "auto") {
-      config.routing = {
-        policy: formData.routing_policy,
-        epsilon: formData.routing_epsilon,
-        exploration_window: formData.routing_exploration_window,
-        strict_comparison: formData.routing_strict_comparison,
       };
     }
 
@@ -440,7 +399,6 @@ export default function NewExperimentPage() {
             formData={formData}
             providerOptions={providerOptions}
             reasoningOptions={reasoningOptions}
-            routingPolicyOptions={routingPolicyOptions}
             selectedModelDescription={selectedModel?.description}
             updateField={updateField}
             onCustomApiKeyChange={setCustomApiKey}
@@ -450,6 +408,7 @@ export default function NewExperimentPage() {
 
           <ExperimentEvaluationPanel
             sampleLimit={sampleLimit}
+            ragEnabled={Boolean(profile?.rag_enabled)}
             datasetGroups={datasetGroups}
             formData={formData}
             retrievalOptions={retrievalOptions}
@@ -461,7 +420,7 @@ export default function NewExperimentPage() {
 
           {formData.reasoning_method === "react" ? <ExperimentAgentPanel iterationLimit={profile?.react_max_iterations ?? 3} formData={formData} updateField={updateField} /> : null}
 
-          <details className="advanced-section panel p-4"><summary>Batching and caching</summary><div className="pt-3"><ExperimentOptimizationPanel formData={formData} updateField={updateField} /></div></details>
+          <details className="advanced-section panel p-4"><summary>Caching and profiling</summary><div className="pt-3"><ExperimentOptimizationPanel formData={formData} updateField={updateField} /></div></details>
           <details className="advanced-section panel p-4"><summary>Regression rules</summary><div className="pt-3"><ExperimentRegressionPanel formData={formData} updateField={updateField} /></div></details>
           <details className="advanced-section panel p-4"><summary>Lineage and deterministic graders</summary><div className="pt-3"><ExperimentAdvancedPanel formData={formData} updateField={updateField} /></div></details>
 

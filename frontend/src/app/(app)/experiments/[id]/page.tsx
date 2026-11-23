@@ -38,7 +38,6 @@ import {
 import { benchmarkPollDelay } from "@/lib/benchmark-polling";
 import { AttemptSelector } from "@/components/experiments/attempt-selector";
 import { RegressionPanel } from "@/components/ui/RegressionPanel";
-import { RoutingPanel } from "@/components/ui/RoutingPanel";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -99,7 +98,6 @@ export default function ExperimentDetailPage({ params }: Props) {
       queryClient.invalidateQueries({ queryKey: ["runs-grid", id] });
       queryClient.invalidateQueries({ queryKey: ["runs-full", id] });
       queryClient.invalidateQueries({ queryKey: ["profile", id] });
-      queryClient.invalidateQueries({ queryKey: ["routing", id] });
       queryClient.invalidateQueries({ queryKey: ["regression", id] });
       toast.success("Benchmark started");
     },
@@ -114,7 +112,6 @@ export default function ExperimentDetailPage({ params }: Props) {
       setInterruptRequested(false);
       queryClient.invalidateQueries({ queryKey: ["experiment", id] });
       queryClient.invalidateQueries({ queryKey: ["experiments"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["metrics", id] });
       queryClient.invalidateQueries({ queryKey: ["runs-grid", id] });
       queryClient.invalidateQueries({ queryKey: ["attempts", id] });
@@ -310,9 +307,6 @@ export default function ExperimentDetailPage({ params }: Props) {
           <ExperimentProfileDashboard experimentId={id} attempt={attempt} />
           <section>
             <RegressionPanel experimentId={id} attempt={attempt} allowRerun={attempt === experiment.current_attempt} />
-          </section>
-          <section>
-            <RoutingPanel experimentId={id} attempt={attempt} />
           </section>
         </>
       ) : (

@@ -174,12 +174,6 @@ class TestBaselineLineage:
             "agent": None,
             "optimization": None,
             "graders": None,
-            "routing": {
-                "policy": "fallback_chain",
-                "epsilon": 0.15,
-                "exploration_window": 10,
-                "strict_comparison": True,
-            },
             "prompt_version_id": None,
         }
         config.update(overrides.pop("config_updates", {}))
@@ -197,18 +191,9 @@ class TestBaselineLineage:
 
         assert not RegressionService._same_baseline_lineage(baseline, candidate)
 
-    def test_routing_strictness_mismatch_does_not_match(self):
+    def test_provider_mismatch_does_not_match(self):
         baseline = self._experiment()
-        candidate = self._experiment(
-            config_updates={
-                "routing": {
-                    "policy": "fallback_chain",
-                    "epsilon": 0.15,
-                    "exploration_window": 10,
-                    "strict_comparison": False,
-                }
-            }
-        )
+        candidate = self._experiment(config_updates={"provider": "groq"})
 
         assert not RegressionService._same_baseline_lineage(baseline, candidate)
 

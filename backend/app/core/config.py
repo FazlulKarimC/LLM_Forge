@@ -39,8 +39,6 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     API_V1_PREFIX: str = "/api/v1"
     ENVIRONMENT: str = "development"
-    LEGACY_DATASET_WRITES: bool = False
-    DEBUG: bool = False # Default to False for production readiness
     # Non-secret release metadata only. Normally embedded by the build workflow.
     BUILD_COMMIT: str = ""
     BUILD_ID: str = ""
@@ -78,24 +76,14 @@ class Settings(BaseSettings):
     CLERK_AUDIENCE: str = ""
     CLERK_JWT_PUBLIC_KEY: str = ""  # Optional PEM for networkless verification
     
-    # ----- Vector Database (Qdrant) -----
+    # ----- Local-Only RAG (Qdrant) -----
+    RAG_ENABLED: bool = False
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_API_KEY: str = ""
     QDRANT_COLLECTION_NAME: str = "documents"
     
     # ----- Hugging Face -----
     HF_TOKEN: str = ""
-    HF_CACHE_DIR: str = "/tmp/hf_cache" # Use a more standard temporary directory
-    
-    # ----- Model Defaults -----
-    DEFAULT_MODEL: str = "meta-llama/Llama-3.2-1B-Instruct"
-    DEFAULT_MAX_TOKENS: int = 256
-    DEFAULT_TEMPERATURE: float = 0.7
-    
-    # ----- Inference -----
-    INFERENCE_ENGINE: str = "mock"  # mock or hf_api
-    INFERENCE_BATCH_SIZE: int = 1
-    INFERENCE_TIMEOUT_SECONDS: int = 60
 
     # Small hosted benchmark profile. These are application budgets, not quotas.
     BENCHMARK_MAX_SAMPLES: int = Field(20, ge=1, le=500)
@@ -105,29 +93,12 @@ class Settings(BaseSettings):
     BENCHMARK_REACT_MAX_SAMPLES: int = Field(5, ge=1, le=20)
     BENCHMARK_REACT_MAX_ITERATIONS: int = Field(3, ge=1, le=20)
     
-    # ----- Multi-Provider (Phase 6) -----
+    # ----- Multi-Provider Adapters -----
     OPENROUTER_API_KEY: str = ""   # Get from https://openrouter.ai/keys
     GROQ_API_KEY: str = ""         # Get from https://console.groq.com/keys
     
-    # ----- Redis (Upstash) -----
-    # Optional: Only required when using RQ background tasks
-    # Validated at runtime in redis.py when connection is requested
-    REDIS_URL: str = ""
-
-    # ----- Task Dispatch / Queue -----
-    # auto: use RQ if Upstash healthy + worker alive, else inline
-    # upstash: always try RQ (fail hard if unavailable)
-    # inline: always run inline via BackgroundTasks
-    QUEUE_BACKEND_MODE: str = "inline"
-    UPSTASH_CIRCUIT_OPEN_MINUTES: int = 30
-    UPSTASH_HEALTHCHECK_TIMEOUT_MS: int = 1500
-    UPSTASH_HEALTHCHECK_CACHE_SECONDS: int = 60
-    RQ_WORKER_HEARTBEAT_INTERVAL_SECONDS: int = 30
-    RQ_WORKER_HEARTBEAT_TTL_SECONDS: int = 90
-    
     # ----- Logging -----
     LOG_LEVEL: str = "INFO"
-    LOG_FORMAT: str = "json"  # json | text
 
     # ----- Observability (Sentry) -----
     SENTRY_DSN: str = ""  # Optional: Sentry DSN for error reporting

@@ -46,7 +46,6 @@ def sqlite_jsonb(_type, _compiler, **_kwargs):
 
 @pytest_asyncio.fixture
 async def api(monkeypatch, request):
-    monkeypatch.setattr("app.core.config.settings.LEGACY_DATASET_WRITES", True)
     schema = None
     if request.node.get_closest_marker("postgres"):
         url = os.environ.get("LLMFORGE_TEST_POSTGRES_URL")
@@ -83,21 +82,6 @@ async def api(monkeypatch, request):
         async with sessions() as session:
             session.add(EvaluationCapacity(id=1))
             await session.commit()
-        from app.services.evaluation_runner import EvaluationRunner
-
-        runner = EvaluationRunner()
-        original_enqueue = runner.enqueue
-
-        async def enqueue(run_id, project_id, request, keys, **kwargs):
-            await original_enqueue(run_id, project_id, request, keys, **kwargs)
-            await runner.execute(run_id)
-
-        monkeypatch.setattr(runner, "enqueue", enqueue)
-        monkeypatch.setattr("app.services.evaluation_runner.runner", runner)
-        monkeypatch.setattr("app.services.evaluation_recovery.runner", runner)
-        monkeypatch.setattr(
-            "app.services.evaluation_runner.async_session_maker", sessions
-        )
 
         async def database():
             async with sessions() as session:
@@ -112,9 +96,6 @@ async def api(monkeypatch, request):
         app.dependency_overrides[get_db] = database
         monkeypatch.setattr("app.core.background_jobs.async_session_maker", sessions)
         monkeypatch.setattr("app.api.results_export.async_session_maker", sessions)
-        monkeypatch.setattr(
-            "app.services.evaluation_service.async_session_maker", sessions
-        )
         monkeypatch.setattr(
             "app.core.rate_limit.check_create_rate_limit", _no_rate_limit
         )

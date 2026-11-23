@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { parsePromptConfig, type PromptDetail, type PromptVersion, type ReleaseLabel, type TemplateFormat, type PromptType, type ChatMessage } from "@/lib/prompt-api";
+import { parsePromptConfig, type PromptDetail, type PromptVersion, type ReleaseLabel, type TemplateFormat, type PromptType, type ChatMessage } from "../api/prompt-api";
 export const DEFAULT_TEMPLATE =
   "Answer the following question clearly and concisely.\n\nQuestion: {{query}}\nAnswer:";
 export function usePromptEditor(initial?: PromptDetail) {

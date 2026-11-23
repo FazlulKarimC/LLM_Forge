@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from llmforge import EvaluationTimeout, LLMForgeError
+from llmforge import LLMForgeError
 
 
 def test_fetch_conditional_cache_and_revocation(snapshot, sdk_client):
@@ -57,65 +57,60 @@ def test_network_errors_never_use_cached_prompt(snapshot, sdk_client):
         assert "SECRET" not in str(caught.value) and len(calls) == 2
 
 
-def test_wait_and_submission_request_shape(completed_run, sdk_client):
+def test_submission_and_read_request_shape(completed_run, sdk_client):
     requests = []
 
     def handler(request):
         requests.append(request)
         if request.method == "POST":
-            return httpx.Response(202, json={"id": "run-id"})
+            return httpx.Response(201, json={"id": "run-id"})
         return httpx.Response(200, json={"run": completed_run, "results": []})
 
     with sdk_client(handler) as forge:
-        identifier = forge.start_evaluation("version-id", "revision-id")
-        result = forge.wait_for_evaluation(identifier)
-        assert result.meets_threshold() and result.pass_rate == 1
-        assert json.loads(requests[0].content)["assertions"] == [
-            {"kind": "exact_match"}
-        ]
-        forge.submit_evaluation(
+        run_id = forge.submit_evaluation(
             "version-id",
-            "revision-id",
+            dataset_name="Local QA",
             model="own-model",
             results=[
                 {
                     "case_index": 0,
+                    "name": "Greeting",
+                    "inputs": {"query": "hi"},
+                    "expected_output": "a",
                     "output": "a",
                     "checks": [{"name": "contract", "passed": True}],
                 }
             ],
             metrics={"latency": 10},
+            idempotency_key="sub-1",
         )
-        assert requests[-1].url.path.endswith("/submissions")
-        assert json.loads(requests[-1].content)["metrics"] == {"latency": 10}
-
-
-def test_timeout_attempts_cancel(monkeypatch, completed_run, sdk_client):
-    ticks = iter([0, 0.01, 2, 3])
-    monkeypatch.setattr("llmforge.client.time.monotonic", lambda: next(ticks))
-    methods = []
-
-    def handler(request):
-        methods.append(request.method)
-        return httpx.Response(
-            200, json={"run": {**completed_run, "status": "running"}, "results": []}
-        )
-
-    with sdk_client(handler) as forge:
-        with pytest.raises(EvaluationTimeout):
-            forge.wait_for_evaluation("run-id", timeout=1, cancel_on_timeout=True)
-    assert methods == ["GET", "POST"]
+        assert run_id == "run-id"
+        assert requests[0].url.path.endswith("/submissions")
+        assert requests[0].headers["Idempotency-Key"] == "sub-1"
+        payload = json.loads(requests[0].content)
+        assert payload["dataset_name"] == "Local QA"
+        assert payload["metrics"] == {"latency": 10}
+        result = forge.get_evaluation(run_id)
+        assert result.meets_threshold() and result.pass_rate == 1
 
 
 def test_secrets_are_redacted_from_error(sdk_client):
     with sdk_client(
         lambda request: httpx.Response(
-            422, json={"detail": "lf_live_SECRET PROVIDER_SECRET JUDGE_SECRET"}
+            422, json={"detail": "lf_live_SECRET"}
         )
     ) as forge:
         with pytest.raises(LLMForgeError) as caught:
-            forge.start_evaluation(
-                "v", "d", api_key="PROVIDER_SECRET", judge={"api_key": "JUDGE_SECRET"}
+            forge.submit_local_evaluation(
+                "v",
+                dataset_name="Local",
+                dataset_fingerprint="sha256:" + "0" * 64,
+                scoring_fingerprint="sha256:" + "1" * 64,
+                model="m",
+                total=1,
+                completed=1,
+                passed=1,
+                errors=0,
             )
         assert "SECRET" not in str(caught.value)
 
@@ -128,10 +123,6 @@ def test_sdk_selector_validation(sdk_client):
             forge.get_prompt("Echo", label="production", version=1)
         with pytest.raises(ValueError):
             forge.get_prompt("Echo", version=0)
-        with pytest.raises(ValueError):
-            forge.get_dataset("Cases", version=False)
         for reserved in (".", ".."):
             with pytest.raises(ValueError):
                 forge.get_prompt(reserved)
-            with pytest.raises(ValueError):
-                forge.get_dataset(reserved)

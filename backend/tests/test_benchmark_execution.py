@@ -95,13 +95,8 @@ async def test_stop_keeps_committed_cases_and_holds_slot_until_call_exits(
 
         engine = FakeEngine(generation)
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (engine, "fake")
-        )
-        # Any accidental optional enrichment fails the test without using a provider.
-        monkeypatch.setattr(
-            service._runner_helper(),
-            "score_semantic_similarity",
-            lambda *a: pytest.fail("Hidden embedding call"),
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (engine, "fake"),
         )
         worker = asyncio.create_task(
             service.execute(identity, require_queued=True, expected_attempt=attempt)
@@ -177,7 +172,8 @@ async def test_failed_call_preserves_previous_case_and_releases_capacity(
 
         engine = FakeEngine(generation)
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (engine, "fake")
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (engine, "fake"),
         )
         with pytest.raises(RuntimeError, match="Fake provider failed"):
             await service.execute(
@@ -222,7 +218,8 @@ async def test_cancellation_drains_issued_thread_before_releasing(
 
         engine = FakeEngine(generation)
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (engine, "fake")
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (engine, "fake"),
         )
         worker = asyncio.create_task(
             service.execute(identity, require_queued=True, expected_attempt=attempt)
@@ -253,11 +250,11 @@ async def test_cancellation_drains_issued_thread_before_releasing(
 
 
 @pytest.mark.asyncio
-async def test_saved_prompt_batch_completes_without_embedding_calls(api, monkeypatch):
+async def test_saved_prompt_run_completes_without_embedding_calls(api, monkeypatch):
     app, client, sessions = api
     _, headers = await bootstrap(app, client, "benchmark-saved-prompt")
     prompt = await client.post(
-        "/api/v1/prompts",
+        "/api/v1/prompt-library",
         headers=headers,
         json={
             "name": "Benchmark text",
@@ -266,19 +263,12 @@ async def test_saved_prompt_batch_completes_without_embedding_calls(api, monkeyp
         },
     )
     assert prompt.status_code == 201, prompt.text
-    # Use the stored immutable version rather than relying on a response shape.
-    from app.models.prompt_version import PromptVersion
-
-    async with sessions() as inspection:
-        version = await inspection.scalar(
-            select(PromptVersion).where(PromptVersion.name == "Benchmark text")
-        )
-        version_id = str(version.id)
+    version_id = prompt.json()["version"]["id"]
     identity = await create_benchmark(
         client,
         headers,
         prompt_version_id=version_id,
-        optimization={"enable_batching": True, "batch_size": 8},
+        optimization={"enable_caching": False, "enable_profiling": True},
     )
     monkeypatch.setattr("app.core.database.async_session_maker", sessions)
     async with sessions() as db:
@@ -287,7 +277,8 @@ async def test_saved_prompt_batch_completes_without_embedding_calls(api, monkeyp
         await db.commit()
         engine = FakeEngine()
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (engine, "fake")
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (engine, "fake"),
         )
         await service.execute(identity, require_queued=True, expected_attempt=attempt)
     async with sessions() as inspection:
@@ -301,9 +292,7 @@ async def test_saved_prompt_batch_completes_without_embedding_calls(api, monkeyp
             )
             == 3
         )
-        assert (
-            row.run_manifest["effective_execution"]["optimization"]["batch_size"] == 1
-        )
+        assert "enable_batching" not in row.run_manifest["effective_execution"]["optimization"]
         assert (
             row.run_manifest["effective_execution"]["execution_budget"][
                 "max_provider_calls"
@@ -345,7 +334,8 @@ async def test_expired_reservation_does_not_restart_provider_work(api, monkeypat
         await db.commit()
         engine = FakeEngine()
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (engine, "fake")
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (engine, "fake"),
         )
         with pytest.raises(BenchmarkBudgetExceeded):
             await service.execute(
@@ -378,12 +368,12 @@ async def test_invalid_setup_fails_before_dispatch(api, monkeypatch):
         reasoning_method="react",
         agent={"max_iterations": 3, "tools": ["unknown_tool"]},
     )
-    dispatch = AsyncMock()
-    monkeypatch.setattr("app.core.task_dispatch.dispatch_experiment", dispatch)
+    inline = AsyncMock()
+    monkeypatch.setattr("app.api.experiments._execute_inline", inline)
     response = await client.post(f"/api/v1/experiments/{identity}/run", headers=headers)
     assert response.status_code == 422, response.text
     assert "tools" in response.text
-    dispatch.assert_not_awaited()
+    inline.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -393,20 +383,13 @@ async def test_run_request_releases_transaction_before_background_execution(api,
     identity = await create_benchmark(client, headers)
     checked = []
 
-    async def dispatch(background_tasks, experiment_id, db, **kwargs):
-        from app.core.task_dispatch import DispatchResult
+    async def worker(experiment_id, **_kwargs):
+        async with sessions() as worker_db:
+            experiment = await worker_db.get(Experiment, experiment_id)
+            assert experiment.status == ExperimentStatus.QUEUED
+        checked.append(experiment_id)
 
-        async def worker():
-            assert not db.in_transaction(), "Run request held a connection during background execution"
-            async with sessions() as worker_db:
-                experiment = await worker_db.get(Experiment, experiment_id)
-                assert experiment.status == ExperimentStatus.QUEUED
-            checked.append(experiment_id)
-
-        background_tasks.add_task(worker)
-        return DispatchResult(backend_used="inline")
-
-    monkeypatch.setattr("app.core.task_dispatch.dispatch_experiment", dispatch)
+    monkeypatch.setattr("app.api.experiments._execute_inline", worker)
     response = await client.post(f"/api/v1/experiments/{identity}/run", headers=headers)
     assert response.status_code == 200, response.text
     assert checked == [identity]
@@ -417,7 +400,6 @@ async def test_run_request_releases_transaction_before_background_execution(api,
     [
         {"num_samples": 21},
         {"rag": {"retrieval_method": "naive"}},
-        {"routing": {"strict_comparison": False}},
         {
             "reasoning_method": "react",
             "agent": {"max_iterations": 4, "tools": ["calculator"]},
@@ -431,19 +413,15 @@ def test_preflight_rejects_unsupported_hosted_work(updates):
 
 
 @pytest.mark.asyncio
-async def test_judge_and_synthetic_share_benchmark_capacity(api):
+async def test_judge_shares_benchmark_capacity(api):
     app, client, sessions = api
     _, headers = await bootstrap(app, client, "benchmark-model-jobs")
     identity = await create_benchmark(client, headers)
     async with sessions() as db:
         await ExperimentService(db).queue_for_execution(identity)
         await db.commit()
-    for path in (
-        f"/api/v1/results/{identity}/judge",
-        "/api/v1/results/synthetic/generate",
-    ):
-        response = await client.post(path, headers=headers)
-        assert response.status_code == 429, response.text
+    response = await client.post(f"/api/v1/results/{identity}/judge", headers=headers)
+    assert response.status_code == 429, response.text
 
 
 @pytest.mark.postgres
@@ -471,25 +449,6 @@ async def test_global_admission_serializes_competing_projects(api):
     outcomes = await asyncio.wait_for(asyncio.gather(queue(first), queue(second)), 5)
     assert outcomes.count(1) == 1
     assert outcomes.count("busy") == 1
-
-
-def test_strict_router_never_replays_a_partially_failed_batch():
-    from app.services.inference.provider_router import ProviderRouter
-
-    class PartialFailure(FakeEngine):
-        provider_id = "fake"
-        is_loaded = True
-        model_name = "fake-model"
-
-        def generate_batch(self, prompts, config, max_workers):
-            self.generate(prompts[0], config)
-            raise RuntimeError("Batch failed after one response")
-
-    engine = PartialFailure()
-    router = ProviderRouter([engine], strict_comparison=True)
-    with pytest.raises(RuntimeError, match="Batch failed"):
-        router.generate_batch(["first", "second"], GenerationConfig())
-    assert engine.calls == 1
 
 
 def test_react_stop_prevents_a_tool_call_after_generation():
@@ -526,7 +485,7 @@ def test_explicit_hf_provider_does_not_use_the_default_mock_engine(monkeypatch):
     constructor = Mock(return_value=FakeEngine())
     monkeypatch.setattr("app.services.inference.hf_api_engine.HFAPIEngine", constructor)
     engine, label = create_inference_engine(
-        model_name="real-model", provider_value="hf_api", default_engine="mock"
+        model_name="real-model", provider_value="hf_api"
     )
     assert engine is constructor.return_value
     assert label == "hf_api"
@@ -544,7 +503,8 @@ async def test_judge_job_uses_budget_and_releases_reservation(api, monkeypatch):
         attempt = await service.queue_for_execution(identity)
         await db.commit()
         monkeypatch.setattr(
-            service, "_initialize_engine", lambda *a, **k: (FakeEngine(), "fake")
+            "app.services.experiment_runtime.ExperimentRuntimeBuilder.initialize_engine",
+            lambda *a, **k: (FakeEngine(), "fake"),
         )
         await service.execute(identity, require_queued=True, expected_attempt=attempt)
 

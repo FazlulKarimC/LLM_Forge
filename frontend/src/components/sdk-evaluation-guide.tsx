@@ -37,7 +37,7 @@ export function SdkEvaluationGuide() {
       <li>Run local task and evaluator callbacks. Summary upload creates a run here without creating a hosted dataset.</li>
     </ol>
     <pre className="code-panel overflow-auto text-xs" tabIndex={0} aria-label="Local SDK example"><code>{localExample}</code></pre>
-    <p className="field-help">This example echoes the prompt without a model call. Replace the task with your application or provider client for live evaluation. Use upload=False to keep the report entirely local. Change scoring_version when evaluator code or settings change. Provider keys stay in your process.</p>
+    <p className="field-help">This example echoes the prompt without a model call and uploads a content-free summary. Use <code>forge.submit_evaluation(...)</code> when you also want per-case inputs, outputs, and checks inspectable in this dashboard. Provider keys stay in your process.</p>
     <div className="flex flex-wrap gap-2">
       <Link className="btn-secondary" href="/prompts/new">Create prompt</Link>
       <Link className="btn-secondary" href="/settings">Project API keys</Link>

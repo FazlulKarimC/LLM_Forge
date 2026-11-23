@@ -84,15 +84,13 @@ class ExperimentPostProcessor:
         self,
         *,
         experiment_id: UUID,
-        engine,
         opt_report,
         batch_stats: dict[str, int],
         cache,
         profiler,
         wall_start: float,
     ) -> None:
-        """Persist optimization and routing telemetry into the result raw_metrics."""
-        from app.services.inference.provider_router import ProviderRouter as _PR
+        """Persist optimization telemetry into the result raw_metrics."""
         from sqlalchemy.orm.attributes import flag_modified
 
         wall_end = _time.perf_counter()
@@ -107,10 +105,6 @@ class ExperimentPostProcessor:
 
         existing_raw = dict(result_obj.raw_metrics or {})
         existing_raw["optimization"] = opt_report.to_dict()
-
-        if isinstance(engine, _PR):
-            existing_raw["routing"] = engine.stats_tracker.summary()
-            logger.info("[EXECUTE] Routing telemetry saved to raw_metrics")
 
         result_obj.raw_metrics = existing_raw
         flag_modified(result_obj, "raw_metrics")

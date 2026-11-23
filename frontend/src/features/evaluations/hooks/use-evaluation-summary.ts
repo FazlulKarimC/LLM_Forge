@@ -1,7 +1,7 @@
 "use client";
 import { benchmarkPollDelay } from "@/lib/benchmark-polling";
 import { useQuery } from "@tanstack/react-query";
-import { getEvaluationSummary, isActive } from "@/lib/evaluation-api";
+import { getEvaluationSummary, isActive } from "../api/evaluation-api";
 import { scopedKey } from "@/features/shared/query-keys";
 
 export function useEvaluationSummary(runId: string) {
