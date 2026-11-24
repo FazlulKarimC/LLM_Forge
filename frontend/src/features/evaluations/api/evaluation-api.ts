@@ -17,8 +17,6 @@ export type EvaluationRun = Omit<RunWire, "config" | "updated_at"> & {
     prompt_name: string;
     prompt_version: number;
     dataset_name: string;
-    dataset_version?: number | null;
-    is_mock: boolean;
   };
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   total: number;
@@ -35,17 +33,7 @@ export type CaseResult = Omit<components["schemas"]["CaseResponse"], "name" | "e
   checks: (components["schemas"]["CheckResponse"] & {
     score?: number;
     name?: string;
-    value?: string | number | boolean;
-    data_type?: string;
-    required?: boolean;
-    evaluator_name?: string;
-    evaluator_version?: number;
-    evaluator_version_id?: string;
-    assignment?: string;
     error?: string;
-    latency_ms?: number;
-    tokens_input?: number | null;
-    tokens_output?: number | null;
   })[];
 };
 

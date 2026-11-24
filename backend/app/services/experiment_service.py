@@ -60,7 +60,7 @@ class ExperimentService:
         """
         self.db = db
     
-    def _to_response(self, experiment: Experiment) -> ExperimentResponse:
+    def to_response(self, experiment: Experiment) -> ExperimentResponse:
         """Convert database model to response schema."""
         return ExperimentResponse(
             id=experiment.id,
@@ -175,7 +175,7 @@ class ExperimentService:
         self.db.add(experiment)
         await self.db.flush()
         await self.db.refresh(experiment)
-        return self._to_response(experiment)
+        return self.to_response(experiment)
     
     async def get(self, experiment_id: UUID) -> Optional[ExperimentResponse]:
         """
@@ -197,7 +197,7 @@ class ExperimentService:
         )
         experiment = result.scalar_one_or_none()
         if experiment:
-            return self._to_response(experiment)
+            return self.to_response(experiment)
         return None
     
     def _build_list_conditions(
@@ -270,7 +270,7 @@ class ExperimentService:
         
         return ExperimentListResponse(
             total=total,
-            experiments=[self._to_response(exp) for exp in experiments],
+            experiments=[self.to_response(exp) for exp in experiments],
             skip=skip,
             limit=limit,
         )
@@ -372,7 +372,7 @@ class ExperimentService:
         
         await self.db.flush()
         await self.db.refresh(experiment)
-        return self._to_response(experiment)
+        return self.to_response(experiment)
 
     async def interrupt(self, experiment_id: UUID) -> Optional[ExperimentResponse]:
         """Stop a queued/running experiment while preserving completed attempts."""
@@ -396,7 +396,7 @@ class ExperimentService:
         await self.db.flush()
         if was_queued:
             await release_execution(self.db, kind="benchmark", resource_id=experiment_id, attempt=experiment.current_attempt)
-        return self._to_response(experiment)
+        return self.to_response(experiment)
 
     async def queue_for_execution(self, experiment_id: UUID) -> int:
         """Reserve a distinct attempt so stale dispatched jobs cannot run a rerun."""
@@ -564,7 +564,7 @@ class ExperimentService:
         if await self.db.scalar(select(Run.id).where(Run.experiment_id == experiment.id, Run.attempt == experiment.current_attempt).limit(1)):
             await MetricsService(self.db).compute_and_save(experiment.id, attempt=experiment.current_attempt)
 
-    async def _fail_active_attempt(
+    async def fail_active_attempt(
         self, experiment_id: UUID, error_message: str, attempt: int | None = None
     ) -> bool:
         """Fail only a still-active run, leaving a user interruption intact."""
@@ -839,7 +839,7 @@ class ExperimentService:
         except asyncio.CancelledError:
             await self.db.rollback()
             if "current_attempt" in locals():
-                await self._fail_active_attempt(experiment_id, "Execution stopped during shutdown; completed cases were kept", current_attempt)
+                await self.fail_active_attempt(experiment_id, "Execution stopped during shutdown; completed cases were kept", current_attempt)
             raise
         except ExecutionInterrupted:
             await self.db.rollback()
@@ -850,7 +850,7 @@ class ExperimentService:
             error_message = _sanitize_error_message(e)
             if "current_attempt" in locals():
                 await self.db.rollback()
-                if not await self._fail_active_attempt(
+                if not await self.fail_active_attempt(
                     experiment_id, error_message, current_attempt
                 ):
                     return

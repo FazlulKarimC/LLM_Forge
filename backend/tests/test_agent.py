@@ -1,5 +1,5 @@
 """
-Tests for Phase 6: ReAct Agent
+Tests for ReAct Agent and Tools
 
 Tests cover:
 - CalculatorTool: safe math evaluation via AST

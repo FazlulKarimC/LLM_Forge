@@ -59,6 +59,7 @@ class InferenceProvider(str, Enum):
     OPENROUTER = "openrouter"  # OpenRouter (free models)
     GROQ = "groq"              # Groq (fast, rate-limited)
     CUSTOM = "custom"          # User-provided endpoint
+    MOCK = "mock"              # Deterministic local/test mock adapter
 
 
 class HyperParameters(BaseModel):
@@ -274,13 +275,13 @@ class ExperimentConfig(BaseModel):
     # Agent settings (optional)
     agent: Optional[AgentConfig] = None
     
-    # Optimization settings (Phase 8)
+    # Optimization settings
     optimization: Optional[OptimizationConfig] = None
     
-    # Provider routing (Phase 6)
+    # Provider adapter selection
     provider: InferenceProvider = Field(
         default=InferenceProvider.AUTO,
-        description="Inference provider (auto=router picks best available)"
+        description="Inference provider adapter (auto picks first configured provider)"
     )
     
     # Dataset sampling

@@ -49,7 +49,7 @@ export interface ExperimentConfig {
     model_name: string;
     reasoning_method: 'naive' | 'cot' | 'react';
     dataset_name: string;
-    provider?: 'auto' | 'hf_api' | 'openrouter' | 'groq' | 'custom';
+    provider?: 'auto' | 'hf_api' | 'openrouter' | 'groq' | 'custom' | 'mock';
     hyperparameters?: HyperParameters;
     rag?: RAGConfig;
     agent?: AgentConfig;
@@ -95,7 +95,7 @@ export interface ExperimentListItem {
     completed_at?: string;
     is_baseline?: boolean;
     regression_status?: RegressionStatus;
-    provider?: 'auto' | 'hf_api' | 'openrouter' | 'groq' | 'custom';
+    provider?: 'auto' | 'hf_api' | 'openrouter' | 'groq' | 'custom' | 'mock';
     reasoning_method: string;
     model_name: string;
     dataset_name: string;
@@ -211,7 +211,6 @@ export interface RunSummary {
     error_message?: string;
     agent_trace?: AgentTrace;
     served_provider?: string;
-    routing_reason?: string;
     cost_usd?: number;
     grader_results?: Record<string, Record<string, unknown>>;
 }
@@ -224,7 +223,6 @@ export interface RunGridSummary {
     latency_ms?: number;
     failure_mode?: string;
     served_provider?: string;
-    routing_reason?: string;
     cost_usd?: number;
     grader_results?: Record<string, Record<string, unknown>>;
 }

@@ -430,7 +430,6 @@ class ExperimentRunExecutor:
             retrieved_chunks=retrieved_chunk_payload,
             context_relevance_score=ctx_relevance,
             served_provider=result.served_provider,
-            routing_reason=result.routing_reason,
             cost_usd=result.cost_usd,
             failure_mode=result.failure_mode,
             error_message=result.error_message,

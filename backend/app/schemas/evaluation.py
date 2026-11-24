@@ -7,9 +7,6 @@ from pydantic import Field, field_validator, model_validator
 from app.schemas.prompt import CompileRequest, StrictModel
 from app.core.request_limits import LOCAL_REPORT_MAX_BYTES
 
-EvaluationProvider = Literal["mock", "groq", "openrouter", "openai"]
-JudgeProvider = Literal["groq", "openrouter", "openai"]
-
 
 class DatasetCase(StrictModel):
     inputs: dict[str, str] = Field(default_factory=dict, max_length=100)

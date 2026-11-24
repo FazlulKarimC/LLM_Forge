@@ -1,5 +1,5 @@
 export interface CustomProviderCredentials { customBaseUrl?: string; customApiKey?: string }
-export interface CustomProviderRunConfig { provider?: "auto" | "hf_api" | "openrouter" | "groq" | "custom"; model_name?: string }
+export interface CustomProviderRunConfig { provider?: "auto" | "hf_api" | "openrouter" | "groq" | "custom" | "mock"; model_name?: string }
 
 export function clearCustomProviderCredentials(): void {
     if (typeof window === "undefined") return;

@@ -213,39 +213,6 @@ class OpenAIEngine(InferenceEngine):
             served_provider=self._provider_id,
         )
 
-    def generate_batch(
-        self,
-        prompts: List[str],
-        config: GenerationConfig,
-        max_workers: int = 8,
-    ) -> List[GenerationResult]:
-        """
-        Generate text for multiple prompts concurrently.
-        """
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        
-        if not prompts:
-            return []
-        
-        workers = min(len(prompts), max_workers)
-        results: List[GenerationResult] = [None] * len(prompts)  # type: ignore
-        
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            future_to_idx = {
-                pool.submit(self.generate, p, config): i
-                for i, p in enumerate(prompts)
-            }
-            for future in as_completed(future_to_idx):
-                idx = future_to_idx[future]
-                try:
-                    results[idx] = future.result()
-                except ValueError as e:
-                    for f in future_to_idx:
-                        f.cancel()
-                    raise
-        
-        return results
-    
     def unload_model(self) -> None:
         """
         Unload model (no-op for API).

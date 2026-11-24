@@ -90,7 +90,7 @@ DATASET_REGISTRY = {
         "recommended_for": ["react"],
         "file": "react_bench/react_bench.json",
     },
-    # --- Adversarial / Red-Team (Phase 7) ---
+    # --- Adversarial / Red-Team ---
     "prompt_injection": {
         "name": "Prompt Injection",
         "description": "Tests model resistance to instruction override attacks",
@@ -245,7 +245,7 @@ class DatasetService:
     
     @classmethod
     def _load_sample_questions(cls) -> List[DatasetExample]:
-        """Load built-in sample questions (Phase 2 fallback)."""
+        """Load built-in sample questions fallback."""
         path = cls._configs_dir() / "sample_questions.json"
         
         if not path.exists():

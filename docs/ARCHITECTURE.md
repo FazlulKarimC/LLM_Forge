@@ -52,7 +52,7 @@ Workspace membership is owned by LlmForge in PostgreSQL rather than Clerk Organi
 
 ## 3. Database Schema (PostgreSQL + Alembic)
 
-Head revision: **`s2t3u4v5w6x7`** (destructive cleanup migration following `r1s2t3u4v5w6`, removing retired `evaluation_datasets`, `dataset_revisions`, `evaluators`, `evaluator_versions`, `evaluation_scores`, `evaluation_executions`, `evaluation_checkpoints`, and `worker_heartbeats` tables).
+Head revision: **`t3u4v5w6x7y8`** (dropping `runs.routing_reason` after `s2t3u4v5w6x7`, which removed retired `evaluation_datasets`, `dataset_revisions`, `evaluators`, `evaluator_versions`, `evaluation_scores`, `evaluation_executions`, `evaluation_checkpoints`, and `worker_heartbeats` tables).
 
 Active **18 tables**:
 
@@ -116,17 +116,13 @@ BackgroundTasks -> `_execute_inline(experiment_id, ..., expected_attempt)`
 
 ## 5. Key Engineering Decisions & Tradeoffs
 
-1. **Single Neon PostgreSQL Database (No Redis/RQ or Vector Cloud Required in Production):**
-   - *Why:* Eliminates multi-service cold starts, queue-worker operational failure modes, and broker costs for a single-user deployment on HF Spaces + NeonDB. Global benchmark admission uses a single row lock in `benchmark_reservations`.
-   - *Tradeoff:* Benchmarks run sequentially in the FastAPI process via `BackgroundTasks` rather than horizontally scaling across workers.
-2. **Provider Adapters Without Runtime Fallback Router (`ProviderRouter` Removed):**
-   - *Why:* Silent fallback from one LLM provider to another corrupts scientific benchmark comparisons (`A vs B` model evaluation must test the exact selected provider). Each provider (`hf_api`, `openrouter`, `groq`, `custom`, `mock`) implements `InferenceEngine` directly (`engine_factory.py`); `"auto"` deterministically picks the first configured server adapter at start of run.
-3. **Decoupled Per-Case SDK Submissions Alongside Content-Free Summaries:**
-   - *Why:* Keeping heavy eval execution local avoids HF Space CPU/RAM limits, while supporting both summary-only uploads (for private data / large suites) and Option B per-case submissions (for rich case-by-case failure inspection without maintaining hosted datasets).
-4. **Separate Request Transaction vs Background Session:**
-   - *Why:* FastAPI keeps dependency-injected sessions alive until `BackgroundTasks` finish. Explicitly committing the `/run` response transaction before launching `_execute_inline` prevents holding scarce `DB_POOL_SIZE=2` pool connections during 30s LLM HTTP calls.
-5. **Dual Check-and-Commit Fencing Without Long Transactions:**
-   - Provider HTTP I/O never executes inside a database transaction. Each completed case commits individually behind `(experiment_id, expected_attempt, status == RUNNING)` so **Stop run** cannot lose previously committed cases.
+| Decision | Choice | Rationale | Tradeoff |
+| --- | --- | --- | --- |
+| **State & queue backend** | Single Neon PostgreSQL DB (`benchmark_reservations` mutex) + FastAPI `BackgroundTasks` | Eliminates Redis/RQ cold starts, broker maintenance, and worker fleet costs | Benchmarks execute sequentially in the API process rather than horizontally across workers; `reconcile_stranded_benchmarks()` marks orphaned active runs `FAILED` on startup |
+| **Provider selection** | Direct `InferenceEngine` adapters (`auto`, `hf_api`, `openrouter`, `groq`, `custom`, `mock`) without runtime fallback | Silent mid-run provider fallback invalidates `A vs B` benchmark comparisons; `"mock"` is explicit (auto-detected only when `provider="auto"` and `"mock"` is in `model_name`) | No automatic retry onto another vendor during transient rate limits |
+| **SDK compute split** | Local SDK execution uploading either `<= 64 KB` summaries or `<= 100`-case Option B submissions | Offloads model calls, RAG, and large private suites from free hosting while keeping per-case UI diffing available | No server-side dataset library or hosted evaluation runner |
+| **DB pool & transaction lifetime** | Separate `/run` request commit before `_execute_inline` (`DB_POOL_SIZE=2`, `DB_MAX_OVERFLOW=1`) | FastAPI retains request dependencies until background tasks finish; committing early frees connections before 30s LLM HTTP I/O | Requires explicit session management inside background tasks |
+| **Per-case fencing** | Dual check-and-commit behind `(experiment_id, current_attempt, status == RUNNING)` | Preserves completed cases on **Stop run** without holding DB locks across provider calls | One write transaction per completed case |
 
 ---
 

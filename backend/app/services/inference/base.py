@@ -51,7 +51,6 @@ class GenerationResult:
     failure_mode: Optional[FailureMode] = None
     error_message: Optional[str] = None
     served_provider: Optional[str] = None
-    routing_reason: Optional[str] = None
     served_model: Optional[str] = None
     backend_provider: Optional[str] = None
     usage_source: str = "unknown"
@@ -99,27 +98,6 @@ class InferenceEngine(ABC):
         pass
     
     @abstractmethod
-    def generate_batch(
-        self,
-        prompts: List[str],
-        config: GenerationConfig,
-        max_workers: int = 8,
-    ) -> List[GenerationResult]:
-        """
-        Generate text for multiple prompts.
-        
-        More efficient than calling generate() multiple times.
-        
-        Args:
-            prompts: List of input texts
-            config: Generation parameters (applied to all)
-        
-        Returns:
-            List of generation results
-        """
-        pass
-    
-    @abstractmethod
     def unload_model(self) -> None:
         """Unload model and free resources."""
         pass
@@ -138,5 +116,5 @@ class InferenceEngine(ABC):
 
     @property
     def provider_id(self) -> str:
-        """Stable provider identifier used in routing telemetry."""
+        """Stable provider identifier."""
         return type(self).__name__

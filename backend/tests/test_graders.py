@@ -1,5 +1,5 @@
 """
-Tests for GraderEngine — Phase 1G.
+Tests for GraderEngine.
 
 Covers:
 - All 7 grader types with pass and fail cases

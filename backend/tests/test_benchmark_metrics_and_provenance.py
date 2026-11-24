@@ -1,17 +1,17 @@
 """
-Tests for audit implementation changes.
+Tests for benchmark metrics, provenance manifests, and scoring helpers.
 
 Covers:
-- Wilson CI computation (Item 4)
-- Effect size: Cohen's h + small-N override (Item 6)
-- Parse confidence tracking (Item 7)
-- Retrieval quality computation (Item 1)
-- Completion quality (Item 3)
-- Faithfulness renamed fields (Item 5)
-- Cost normalization (Item 12)
-- Dataset metadata loading (Item 2)
-- Judge seed determinism (Item 10)
-- Provenance temperature tracking (Item 11)
+- Wilson CI computation
+- Effect size: Cohen's h + small-N override
+- Parse confidence tracking
+- Retrieval quality computation
+- Completion quality
+- Faithfulness renamed fields
+- Cost normalization
+- Dataset metadata loading
+- Judge seed determinism
+- Provenance temperature tracking
 """
 
 import math
@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 # ─── Wilson CI ───────────────────────────────────────────────────────────────
 
 class TestWilsonCI:
-    """Item 4: Wilson score interval for binomial proportions."""
+    """Wilson score interval for binomial proportions."""
 
     def test_zero_total(self):
         from app.services.metrics_service import MetricsService
@@ -62,7 +62,7 @@ class TestWilsonCI:
 # ─── Cohen's h Effect Size ──────────────────────────────────────────────────
 
 class TestCohensH:
-    """Item 6: Cohen's h and small-N override."""
+    """Cohen's h and small-N override."""
 
     def test_identical_proportions(self):
         from app.services.statistical_service import StatisticalService
@@ -118,7 +118,6 @@ class TestCohensH:
             run_a.raw_output = "test"
             run_a.expected_output = "test"
             run_a.served_provider = "test"
-            run_a.routing_reason = None
             run_a.attempt = 1
             runs_a.append(run_a)
 
@@ -129,7 +128,6 @@ class TestCohensH:
             run_b.raw_output = "test"
             run_b.expected_output = "test"
             run_b.served_provider = "test"
-            run_b.routing_reason = None
             run_b.attempt = 1
             runs_b.append(run_b)
 
@@ -143,7 +141,7 @@ class TestCohensH:
 # ─── Parse Confidence Tracking ──────────────────────────────────────────────
 
 class TestParseConfidence:
-    """Item 7: parse_response_with_method returns (answer, parse_method)."""
+    """parse_response_with_method returns (answer, parse_method)."""
 
     def test_cot_explicit_pattern(self):
         from app.services.inference.prompting import CoTPromptTemplate
@@ -197,7 +195,7 @@ class TestParseConfidence:
 # ─── Dataset Metadata ───────────────────────────────────────────────────────
 
 class TestDatasetMetadata:
-    """Item 2: Dataset provenance metadata loading."""
+    """Dataset provenance metadata loading."""
 
     def test_load_existing_metadata(self):
         from app.services.dataset_service import DatasetService
@@ -228,7 +226,7 @@ class TestDatasetMetadata:
 # ─── Gold Evidence Fields ───────────────────────────────────────────────────
 
 class TestGoldEvidence:
-    """Item 1: RAG gold evidence fields preserved in dataset loading."""
+    """RAG gold evidence fields preserved in dataset loading."""
 
     def test_evidence_fields_loaded(self):
         from app.services.dataset_service import DatasetService
@@ -247,7 +245,7 @@ class TestGoldEvidence:
 # ─── ReAct Tool Metadata ────────────────────────────────────────────────────
 
 class TestReActToolMetadata:
-    """Item 9: Expected tool metadata in react_bench."""
+    """Expected tool metadata in react_bench."""
 
     def test_all_examples_have_tool_metadata(self):
         from app.services.dataset_service import DatasetService
@@ -343,7 +341,7 @@ class TestExpectedToolsGrader:
 # ─── Judge Seed Determinism ─────────────────────────────────────────────────
 
 class TestJudgeSeedDeterminism:
-    """Item 10: Deterministic judge sampling with experiment_id seed."""
+    """Deterministic judge sampling with experiment_id seed."""
 
     def test_same_seed_same_sample(self):
         """Same experiment_id should produce same sample."""
@@ -374,7 +372,7 @@ class TestJudgeSeedDeterminism:
 # ─── Provenance Temperature Tracking ────────────────────────────────────────
 
 class TestProvenanceTemperature:
-    """Item 11: Temperature adjustment tracked in provenance manifest."""
+    """Temperature adjustment tracked in provenance manifest."""
 
     def test_temperature_adjustment_tracked(self):
         from app.services.experiment_provenance import build_effective_execution_manifest_entry
@@ -416,7 +414,7 @@ class TestProvenanceTemperature:
 # ─── Faithfulness Renamed Fields ────────────────────────────────────────────
 
 class TestFaithfulnessRename:
-    """Item 5: context_support_score alias and methodology note."""
+    """context_support_score alias and methodology note."""
 
     def test_context_support_score_present(self):
         """_compute_faithfulness should return context_support_score."""
@@ -448,7 +446,7 @@ class TestFaithfulnessRename:
 # ─── Accuracy Excluding Failures ────────────────────────────────────────────
 
 class TestAccuracyExcludingFailures:
-    """Item 3: Separate model performance from infrastructure noise."""
+    """Separate model performance from infrastructure noise."""
 
     def test_accuracy_excluding_failures(self):
         from app.services.metrics_service import MetricsService
@@ -480,10 +478,10 @@ class TestAccuracyExcludingFailures:
         assert result["accuracy_any"] < 1.0  # 10/15 < 1.0
 
 
-# ─── P0 Wiring: run_metadata persistence ───────────────────────────────────
+# ─── Wiring: run_metadata persistence ───────────────────────────────────────
 
 class TestRunMetadataColumn:
-    """P0: run_metadata JSONB column exists and doesn't break Run construction."""
+    """run_metadata JSONB column exists and doesn't break Run construction."""
 
     def test_run_model_accepts_run_metadata(self):
         """Run(**data) with run_metadata should not raise TypeError."""
@@ -506,10 +504,10 @@ class TestRunMetadataColumn:
 
 
 
-# ─── P1 Wiring: Metrics API response ───────────────────────────────────────
+# ─── Wiring: Metrics API response ───────────────────────────────────────────
 
 class TestMetricsApiWiring:
-    """P1: result_to_metrics_response maps new fields from raw_metrics."""
+    """result_to_metrics_response maps new fields from raw_metrics."""
 
     def test_new_quality_fields_mapped(self):
         from app.api.results_common import result_to_metrics_response
@@ -594,10 +592,10 @@ class TestMetricsApiWiring:
         assert resp.cost.accuracy_per_dollar is None
 
 
-# ─── P1 Wiring: Postprocessing metadata ────────────────────────────────────
+# ─── Wiring: Postprocessing metadata ────────────────────────────────────────
 
 class TestPostprocessingMetadataWiring:
-    """P1: apply_graders loads dataset and attaches example_metadata."""
+    """apply_graders loads dataset and attaches example_metadata."""
 
     def test_postprocessing_source_has_metadata_wiring(self):
         """Verify experiment_postprocessing attaches example_metadata."""

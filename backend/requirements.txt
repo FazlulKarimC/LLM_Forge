@@ -28,7 +28,6 @@ httpx>=0.26.0
 requests>=2.31.0
 tenacity>=8.2.0
 typing-extensions>=4.8.0
-regex>=2024.11.6
 
 # --- RAG Pipeline (local-only when RAG_ENABLED=true) ---
 qdrant-client>=1.7.0

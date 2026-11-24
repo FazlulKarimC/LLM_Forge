@@ -43,7 +43,6 @@ class KeyResponse(BaseModel):
     id: UUID
     name: str
     prefix: str
-    scope: str
     scopes: list[str]
     created_at: datetime
     revoked_at: datetime | None
@@ -117,18 +116,12 @@ class CaseResponse(DatasetCase):
 
 
 class ScoreSummaryResponse(BaseModel):
-    assignment: str
     name: str
-    evaluator_name: str | None
-    evaluator_version_id: str | None
-    data_type: str
-    required: bool
     count: int
     errors: int
     passed: int
     missing: int
     mean: float | None
-    categories: dict[str, int]
 
 
 class EvaluationDetailResponse(BaseModel):
@@ -144,7 +137,6 @@ class TokenUsage(BaseModel):
 
 class EvaluationUsage(BaseModel):
     generation: TokenUsage
-    judging: TokenUsage
 
 
 class EvaluationSummaryResponse(EvaluationDetailResponse):

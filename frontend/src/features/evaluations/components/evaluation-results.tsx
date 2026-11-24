@@ -17,7 +17,7 @@ export function RunSummary({ detail }: { detail: EvaluationDetail }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">
           {run.config.prompt_name} v{run.config.prompt_version} ·{" "}
-          {run.config.dataset_name}{run.config.dataset_version == null ? " · Local dataset" : " v" + run.config.dataset_version}
+          {run.config.dataset_name}
         </h2>
         <span className="text-sm text-(--muted-foreground)">{run.status}</span>
       </div>
@@ -41,11 +41,7 @@ export function RunSummary({ detail }: { detail: EvaluationDetail }) {
         {run.passed} passed · {run.config.provider} / {run.config.model} ·{" "}
         {run.config.source === "sdk_local"
           ? "SDK-reported summary; inputs, outputs and provider keys stay local"
-          : run.config.source === "sdk_submission"
-            ? "Per-case outputs and checks submitted by your SDK"
-            : run.config.is_mock
-              ? "Echo demo; no generation model called"
-              : "Live provider generation"}
+          : "Per-case outputs and checks submitted by your SDK"}
       </p>
       <p className="field-help">
         Pass rate uses all {run.total} cases, including errors and pending
@@ -164,9 +160,9 @@ export function ResultsGrid({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Score</th>
-                  <th>Mean / categories</th>
-                  <th>Scored</th>
+                  <th>Check</th>
+                  <th>Mean score</th>
+                  <th>Passed</th>
                   <th>Errors / missing</th>
                   {comparison && <th>Mean delta</th>}
                 </tr>
@@ -174,32 +170,16 @@ export function ResultsGrid({
               <tbody>
                 {detail.score_summary.map((metric) => {
                   const reference = comparison?.score_summary?.find(
-                    (item) =>
-                      item.assignment === metric.assignment &&
-                      item.name === metric.name,
+                    (item) => item.name === metric.name,
                   );
                   return (
-                    <tr key={`${metric.assignment}:${metric.name}`}>
+                    <tr key={metric.name}>
+                      <td>{metric.name}</td>
                       <td>
-                        {metric.evaluator_name
-                          ? `${metric.evaluator_name} · `
-                          : ""}
-                        {metric.name}
-                        <span className="block field-help">
-                          {metric.required ? "Required" : "Informational"}
-                        </span>
+                        {metric.mean != null ? metric.mean.toFixed(3) : "—"}
                       </td>
                       <td>
-                        {metric.mean != null
-                          ? metric.mean.toFixed(3)
-                          : Object.entries(metric.categories)
-                              .map(
-                                ([category, count]) => `${category}: ${count}`,
-                              )
-                              .join(" · ") || "—"}
-                      </td>
-                      <td>
-                        {metric.count}/{detail.run.total}
+                        {metric.passed}/{metric.count}
                       </td>
                       <td>
                         {metric.errors} / {metric.missing}
@@ -378,21 +358,9 @@ function ResultCell({ result }: { result: CaseResult }) {
       {result.checks.map((check, index) => (
         <p key={index} className="mt-2 text-xs">
           {check.error ? "Error" : check.passed ? "✓" : "✗"}{" "}
-          {check.evaluator_name
-            ? `${check.evaluator_name} v${check.evaluator_version} · `
-            : ""}
-          {check.kind}
-          {check.value !== undefined
-            ? ` (${String(check.value)})`
-            : check.score !== undefined && ` (${check.score.toFixed(2)})`}
-          {check.required === false ? " · Informational" : ""}: {check.reason}
-          {check.latency_ms != null && (
-            <span className="block field-help">
-              Judge: {check.latency_ms.toFixed(0)} ms ·{" "}
-              {check.tokens_input ?? "—"} input / {check.tokens_output ?? "—"}{" "}
-              output tokens
-            </span>
-          )}
+          {check.name || check.kind}
+          {check.score !== undefined && ` (${check.score.toFixed(2)})`}
+          {check.reason ? `: ${check.reason}` : ""}
         </p>
       ))}
     </div>

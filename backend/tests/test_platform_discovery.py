@@ -9,15 +9,16 @@ from app.main import create_application
 
 
 @pytest.mark.asyncio
-async def test_capabilities_match_generation_and_judge_contracts_without_database():
+async def test_capabilities_match_provider_contracts_without_database():
     app = create_application()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/api/v1/capabilities")
     assert response.status_code == 200
     body = response.json()
     schema = app.openapi()["components"]["schemas"]
-    assert body["generation_providers"] == ["mock", "groq", "openrouter", "openai"]
-    assert body["judge_providers"] == ["groq", "openrouter", "openai"]
+    assert body["benchmark_providers"] == schema["InferenceProvider"]["enum"]
+    assert body["benchmark_providers"] == ["auto", "hf_api", "openrouter", "groq", "custom", "mock"]
+    assert body["playground_providers"] == ["mock", "groq", "openrouter", "openai"]
     assert body["external_submissions"] is True
     assert "EvaluationCapabilities" in schema
     assert "DatasetCreate" not in schema

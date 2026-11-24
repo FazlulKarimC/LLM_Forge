@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.services import evaluation_recovery, evaluation_runs
+from app.services import evaluation_queries, evaluation_runs
 from app.schemas.contracts import (
     CasePageResponse,
     CaseResponse,
@@ -40,7 +40,7 @@ async def get_evaluation(run_id: UUID, db: AsyncSession = Depends(get_db)):
 
 @router.get("/{run_id}/summary", response_model=EvaluationSummaryResponse)
 async def run_summary(run_id: UUID, db: AsyncSession = Depends(get_db)):
-    return await evaluation_recovery.summary(db, run_id)
+    return await evaluation_queries.summary(db, run_id)
 
 
 @router.get("/{run_id}/cases", response_model=CasePageResponse)
@@ -55,11 +55,11 @@ async def run_cases(
     reference_id: UUID | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    return await evaluation_recovery.cases(
+    return await evaluation_queries.cases(
         db, run_id, offset, limit, filter, reference_id
     )
 
 
 @router.get("/{run_id}/cases/{case_index}", response_model=CaseResponse)
 async def read_case(run_id: UUID, case_index: int, db: AsyncSession = Depends(get_db)):
-    return await evaluation_recovery.case_detail(db, run_id, case_index)
+    return await evaluation_queries.case_detail(db, run_id, case_index)

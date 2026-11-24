@@ -24,21 +24,11 @@ async def summary(db, run_id):
     result = {
         "run": run_response(run),
         "results": [],
-        "score_summary": score_summary([{"checks": checks}], run.total, run.config),
+        "score_summary": score_summary([{"checks": checks}], run.total),
         "usage": {
             "generation": {
                 "tokens_input": sum((r.data.get("tokens_input") or 0) for r in results),
                 "tokens_output": sum((r.data.get("tokens_output") or 0) for r in results),
-            },
-            "judging": {
-                "tokens_input": sum(
-                    check.get("tokens_input") or 0
-                    for check in checks
-                ),
-                "tokens_output": sum(
-                    check.get("tokens_output") or 0
-                    for check in checks
-                ),
             },
         },
     }

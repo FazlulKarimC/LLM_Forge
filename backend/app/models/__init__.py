@@ -1,12 +1,7 @@
 """
 SQLAlchemy ORM Models
 
-Database models for:
-- Experiment: experiment configurations
-- Result: aggregated metrics
-- Run: individual LLM calls
-- BackgroundJobRecord: durable background job state
-- WorkerHeartbeatRecord: RQ worker liveness tracking
+Database models for workspaces, prompts, decoupled SDK evaluations, and benchmarks.
 """
 
 from app.models.background_job import BackgroundJobRecord

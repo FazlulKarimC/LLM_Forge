@@ -78,9 +78,8 @@ class RunResponse(BaseModel):
     faithfulness_score: Optional[float] = Field(None, ge=0, le=1)
     context_relevance_score: Optional[float] = Field(None, ge=0, le=1)
 
-    # Routing-specific
+    # Provider telemetry
     served_provider: Optional[str] = None
-    routing_reason: Optional[str] = None
     cost_usd: Optional[float] = Field(None, ge=0)
     
     # Audit metadata

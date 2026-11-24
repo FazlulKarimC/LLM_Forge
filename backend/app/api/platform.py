@@ -8,7 +8,8 @@ from pydantic import BaseModel
 
 from app.core.build_info import build_identity
 from app.core.config import settings
-from app.schemas.evaluation import EvaluationProvider, JudgeProvider
+from app.schemas.experiment import InferenceProvider
+from app.schemas.prompt import PlaygroundProvider
 
 router = APIRouter()
 
@@ -42,8 +43,8 @@ def benchmark_dataset_counts():
 
 
 class EvaluationCapabilities(BaseModel):
-    generation_providers: list[EvaluationProvider]
-    judge_providers: list[JudgeProvider]
+    benchmark_providers: list[InferenceProvider]
+    playground_providers: list[PlaygroundProvider]
     external_submissions: bool
     benchmarks: HostedBenchmarkProfile
 
@@ -58,8 +59,8 @@ class VersionMetadata(BaseModel):
 @router.get("/capabilities", response_model=EvaluationCapabilities)
 async def capabilities():
     return EvaluationCapabilities(
-        generation_providers=list(get_args(EvaluationProvider)),
-        judge_providers=list(get_args(JudgeProvider)),
+        benchmark_providers=list(InferenceProvider),
+        playground_providers=list(get_args(PlaygroundProvider)),
         external_submissions=True,
         benchmarks=HostedBenchmarkProfile(
             max_samples=settings.BENCHMARK_MAX_SAMPLES,

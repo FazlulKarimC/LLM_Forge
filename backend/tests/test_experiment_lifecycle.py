@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from app.main import app
 from app.core.config import settings
 
-pytestmark = pytest.mark.usefixtures("legacy_route_identity")
+pytestmark = pytest.mark.usefixtures("mock_project_identity")
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ class TestInlineExecutionRollback:
         primary_service = AsyncMock()
         primary_service.execute.side_effect = RuntimeError("Simulated execution failure")
         fallback_service = AsyncMock()
-        fallback_service._fail_active_attempt.return_value = True
+        fallback_service.fail_active_attempt.return_value = True
 
         class FakeSessionCtx:
             def __init__(self, idx):
@@ -55,7 +55,7 @@ class TestInlineExecutionRollback:
              patch("app.api.experiments.ExperimentService", side_effect=[primary_service, fallback_service]):
             asyncio.run(_execute_inline(exp_id, expected_attempt=1))
 
-        fallback_service._fail_active_attempt.assert_awaited_once_with(
+        fallback_service.fail_active_attempt.assert_awaited_once_with(
             exp_id, "Execution failed (RuntimeError)", attempt=1
         )
 

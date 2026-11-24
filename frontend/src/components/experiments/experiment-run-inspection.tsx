@@ -142,7 +142,6 @@ export function RunFilmstrip({ runs, experimentId, attempt }: { runs: RunGridSum
                 {selectedFullRun.run_metadata?.retention_truncated ? <span className="chip">Stored text truncated; original hashes are in the export</span> : null}
                 <span className="chip">Latency {formatDuration(selectedFullRun.latency_ms)}</span>
                 {selectedFullRun.served_provider ? <span className="chip">Provider {selectedFullRun.served_provider}</span> : null}
-                {selectedFullRun.routing_reason ? <span className="chip">Route {selectedFullRun.routing_reason}</span> : null}
                 {selectedFullRun.cost_usd != null ? <span className="chip">Cost ${selectedFullRun.cost_usd.toFixed(6)}</span> : null}
                 {selectedFullRun.failure_mode ? <span className="chip">Failure {selectedFullRun.failure_mode}</span> : null}
               </div>

@@ -24,12 +24,10 @@ const run = {
     prompt_name: "Echo",
     prompt_version: 1,
     dataset_name: "Private tests",
-    dataset_version: null,
     dataset_fingerprint: "sha256:aaa",
     scoring_fingerprint: "sha256:bbb",
     model: "app",
     provider: "external" as const,
-    is_mock: false,
   },
   status: "completed" as const,
   total: 1000,
@@ -45,7 +43,6 @@ const summary = {
   score_summary: [],
   usage: {
     generation: { tokens_input: 0, tokens_output: 0 },
-    judging: { tokens_input: 0, tokens_output: 0 },
   },
 };
 

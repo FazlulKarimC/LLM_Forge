@@ -191,51 +191,6 @@ class HFAPIEngine(InferenceEngine):
                 error_message=f"Provider request failed ({type(e).__name__})",
             )
     
-    def generate_batch(
-        self,
-        prompts: List[str],
-        config: GenerationConfig,
-        max_workers: int = 8,
-    ) -> List[GenerationResult]:
-        """
-        Generate text for multiple prompts concurrently.
-        
-        Uses ThreadPoolExecutor to parallelize HTTP calls to HF API,
-        reducing wall-clock time compared to sequential execution.
-        
-        Args:
-            prompts: List of input texts
-            config: Generation parameters (applied to all)
-            max_workers: Max concurrent threads (default 8)
-        
-        Returns:
-            List of GenerationResult in same order as prompts
-        """
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        
-        if not prompts:
-            return []
-        
-        workers = min(len(prompts), max_workers)
-        results: List[GenerationResult] = [None] * len(prompts)  # type: ignore
-        
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            future_to_idx = {
-                pool.submit(self.generate, p, config): i
-                for i, p in enumerate(prompts)
-            }
-            for future in as_completed(future_to_idx):
-                idx = future_to_idx[future]
-                try:
-                    results[idx] = future.result()
-                except ValueError as e:
-                    # Cancel pending futures and re-raise immediately
-                    for f in future_to_idx:
-                        f.cancel()
-                    raise
-        
-        return results
-    
     def unload_model(self) -> None:
         """
         Unload model (no-op for API).

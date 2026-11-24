@@ -59,12 +59,15 @@ def create_inference_engine(
     """Create the requested provider adapter and human-readable engine label."""
     from app.services.inference.mock_engine import MockEngine
 
+    if provider_value == "mock":
+        return MockEngine(), "mock"
+
     if provider_value == "custom" and not custom_base_url:
         raise ValueError(
             "Custom provider runs require endpoint credentials on this request."
         )
 
-    if "mock" in model_name.lower():
+    if provider_value == "auto" and "mock" in model_name.lower():
         return MockEngine(), "mock"
 
     if provider_value == "custom":

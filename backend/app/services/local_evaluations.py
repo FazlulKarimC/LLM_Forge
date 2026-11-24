@@ -32,12 +32,9 @@ async def submit_local(data, db, token=None):
             "prompt_name": prompt.name,
             "prompt_version": version.version,
             "dataset_name": data.dataset_name,
-            "dataset_version": None,
             "dataset_fingerprint": data.dataset_fingerprint,
             "scoring_fingerprint": data.scoring_fingerprint,
             "reporting": "summary",
-            "is_mock": False,
-            "assertions": [],
             "metrics": data.metrics,
         },
     )

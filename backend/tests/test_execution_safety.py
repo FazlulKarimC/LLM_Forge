@@ -174,7 +174,7 @@ def test_execute_does_not_clear_results_before_rerun():
     service.get = AsyncMock(return_value=experiment)
     service.update_status = AsyncMock(return_value=experiment)
     service._prepare_execution_attempt = AsyncMock(return_value=(1, None))
-    service._fail_active_attempt = AsyncMock(return_value=True)
+    service.fail_active_attempt = AsyncMock(return_value=True)
 
     with patch("app.services.metrics_service.MetricsService.clear_results", new_callable=AsyncMock) as clear_results:
         with patch("app.services.experiment_service.execution_deadline", new_callable=AsyncMock, return_value=now.replace(year=now.year + 1)):

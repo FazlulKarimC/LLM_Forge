@@ -20,8 +20,15 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.pool import StaticPool
 
 
+@pytest.fixture(autouse=True)
+def _skip_real_db_on_startup(monkeypatch, request):
+    """Prevent unit tests using TestClient from dialing configured .env DATABASE_URL on startup."""
+    if not request.node.get_closest_marker("postgres"):
+        monkeypatch.setattr("app.core.config.settings.DATABASE_URL", "")
+
+
 @pytest.fixture
-def legacy_route_identity():
+def mock_project_identity():
     from app.core.tenancy import ProjectContext, get_project_context
     from app.main import app
 

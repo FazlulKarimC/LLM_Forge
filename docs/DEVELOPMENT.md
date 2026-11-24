@@ -100,7 +100,7 @@ $env:LLMFORGE_TEST_POSTGRES_URL = $env:DATABASE_URL
 .\venv\Scripts\python.exe -m scripts.check_postgres
 ```
 
-`check_migrations` replays the full migration chain from base up to head `s2t3u4v5w6x7`, verifies all dropped legacy tables are gone and core tables exist, and cleanly tears down the temporary schema.
+`check_migrations` requires `LLMFORGE_TEST_POSTGRES_URL` on localhost, refuses hosted targets and never falls back to `DATABASE_URL`; it replays the migration chain from base up to head `t3u4v5w6x7y8`, verifies all dropped legacy tables and columns are removed and core tables exist, and cleanly tears down the temporary schema.
 
 ### 3. Python SDK Suite & CLI Smoke
 

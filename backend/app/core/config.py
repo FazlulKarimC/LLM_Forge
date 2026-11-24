@@ -8,7 +8,7 @@ Environment Variables:
     DATABASE_URL: PostgreSQL connection string (NeonDB)
     QDRANT_URL: Vector database URL
     QDRANT_API_KEY: Vector database API key
-    HF_TOKEN: Hugging Face API token for model downloads
+    HF_TOKEN: Hugging Face API token for Inference API calls
     ENVIRONMENT: development | staging | production
     CORS_ORIGINS: Comma-separated list of allowed CORS origins (e.g., "http://localhost:3000,https://example.com")
 
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
-        extra="ignore",  # Allow extra env vars (e.g., UPSTASH_REDIS_REST_TOKEN)
+        extra="ignore",
     )
     
     # ----- Application -----
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     QDRANT_COLLECTION_NAME: str = "documents"
     
     # ----- Hugging Face -----
-    HF_TOKEN: str = ""
+    HF_TOKEN: str = ""  # Hugging Face API token for Inference API calls
 
     # Small hosted benchmark profile. These are application budgets, not quotas.
     BENCHMARK_MAX_SAMPLES: int = Field(20, ge=1, le=500)

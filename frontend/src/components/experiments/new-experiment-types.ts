@@ -4,7 +4,7 @@ export type ExperimentBuilderFormData = {
   model_name: string;
   reasoning_method: "naive" | "cot" | "react";
   dataset_name: string;
-  provider: "auto" | "hf_api" | "openrouter" | "groq" | "custom";
+  provider: "auto" | "hf_api" | "openrouter" | "groq" | "custom" | "mock";
   temperature: number;
   max_tokens: number;
   num_samples: number;

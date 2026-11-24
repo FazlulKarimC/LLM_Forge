@@ -65,16 +65,16 @@ class Experiment(Base):
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
     
-    # Reproducibility metadata (P1 #11)
+    # Reproducibility metadata
     dataset_hash = Column(String(64), nullable=True)  # SHA256 of dataset content
     sample_ids = Column(JSON, nullable=True)           # List of sampled example IDs
     current_attempt = Column(Integer, default=1, server_default="1", nullable=False)
     
-    # Phase 2: Tags + Run Manifest
+    # Tags & reproducibility manifest
     tags = Column(JSON, nullable=True, default=list)   # Free-form experiment tags
     run_manifest = Column(JSON, nullable=True)         # Full reproducibility manifest
     
-    # Phase: Trajectory Regression Gates
+    # Regression baseline tracking
     is_baseline = Column(Boolean, default=False, server_default="false", nullable=False)
     baseline_id = Column(UUID(as_uuid=True), ForeignKey("experiments.id"), nullable=True)
     pinned_attempt = Column(Integer, nullable=True)    # Frozen attempt when pinned as baseline

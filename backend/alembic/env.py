@@ -29,12 +29,10 @@ from app.models.benchmark_reservation import BenchmarkReservation
 from app.models.result import Result
 from app.models.run import Run
 from app.models.prompt_version import PromptVersion
-from app.models.worker_heartbeat import WorkerHeartbeatRecord
 from app.models.workspace import User, Organization, OrganizationMembership, Project
 from app.models.prompt import Prompt, PromptLabel, ProjectAPIKey
-from app.models.evaluation import Dataset, DatasetRevision, EvaluationRun, EvaluationResult
-from app.models.evaluator import Evaluator, EvaluatorVersion, EvaluationScore
-from app.models.evaluation_execution import EvaluationExecution, EvaluationCheckpoint, EvaluationIdempotency, EvaluationCapacity
+from app.models.evaluation import EvaluationRun, EvaluationResult
+from app.models.evaluation_execution import EvaluationIdempotency, EvaluationCapacity
 
 # Alembic Config object
 config = context.config

@@ -1,7 +1,5 @@
 """
-Unit tests for Phase 8: Optimization components.
-
-Tests for PromptCache, ProfilerContext, and OptimizationReport.
+Unit tests for optimization helpers: PromptCache, ProfilerContext, and OptimizationReport.
 """
 
 import time
@@ -178,18 +176,15 @@ class TestOptimizationReport:
         report = OptimizationReport(
             cache_stats={"hits": 5, "misses": 10},
             profiling_summary={"api_call": {"count": 15, "total_ms": 3000}},
-            batch_stats={"batches_processed": 3, "total_prompts_batched": 15},
             total_wall_time_ms=5000.0,
         )
         d = report.to_dict()
         assert d["cache_stats"]["hits"] == 5
         assert d["total_wall_time_ms"] == 5000.0
-        assert d["batch_stats"]["batches_processed"] == 3
 
     def test_to_dict_empty(self):
         report = OptimizationReport()
         d = report.to_dict()
         assert d["cache_stats"] == {}
         assert d["profiling_summary"] == {}
-        assert d["batch_stats"] == {}
         assert d["total_wall_time_ms"] == 0.0

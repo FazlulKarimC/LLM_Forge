@@ -1270,13 +1270,13 @@ export interface components {
         };
         /** EvaluationCapabilities */
         EvaluationCapabilities: {
+            /** Benchmark Providers */
+            benchmark_providers: components["schemas"]["InferenceProvider"][];
             benchmarks: components["schemas"]["HostedBenchmarkProfile"];
             /** External Submissions */
             external_submissions: boolean;
-            /** Generation Providers */
-            generation_providers: ("mock" | "groq" | "openrouter" | "openai")[];
-            /** Judge Providers */
-            judge_providers: ("groq" | "openrouter" | "openai")[];
+            /** Playground Providers */
+            playground_providers: ("mock" | "groq" | "openrouter" | "openai")[];
         };
         /** EvaluationDetailResponse */
         EvaluationDetailResponse: {
@@ -1369,7 +1369,6 @@ export interface components {
         /** EvaluationUsage */
         EvaluationUsage: {
             generation: components["schemas"]["TokenUsage"];
-            judging: components["schemas"]["TokenUsage"];
         };
         /**
          * ExperimentComparison
@@ -1423,7 +1422,7 @@ export interface components {
              */
             prompt_version_id?: string | null;
             /**
-             * @description Inference provider (auto=router picks best available)
+             * @description Inference provider adapter (auto picks first configured provider)
              * @default auto
              */
             provider: components["schemas"]["InferenceProvider"];
@@ -1469,7 +1468,7 @@ export interface components {
              */
             prompt_version_id?: string | null;
             /**
-             * @description Inference provider (auto=router picks best available)
+             * @description Inference provider adapter (auto picks first configured provider)
              * @default auto
              */
             provider: components["schemas"]["InferenceProvider"];
@@ -1802,7 +1801,7 @@ export interface components {
          * @description Supported inference providers.
          * @enum {string}
          */
-        InferenceProvider: "auto" | "hf_api" | "openrouter" | "groq" | "custom";
+        InferenceProvider: "auto" | "hf_api" | "openrouter" | "groq" | "custom" | "mock";
         /** KeyCreate */
         KeyCreate: {
             /** Name */
@@ -1828,8 +1827,6 @@ export interface components {
             prefix: string;
             /** Revoked At */
             revoked_at: string | null;
-            /** Scope */
-            scope: string;
             /** Scopes */
             scopes: string[];
             /** Secret */
@@ -1853,8 +1850,6 @@ export interface components {
             prefix: string;
             /** Revoked At */
             revoked_at: string | null;
-            /** Scope */
-            scope: string;
             /** Scopes */
             scopes: string[];
         };
@@ -2425,8 +2420,6 @@ export interface components {
             is_correct?: boolean | null;
             /** Latency Ms */
             latency_ms?: number | null;
-            /** Routing Reason */
-            routing_reason?: string | null;
             /** Score */
             score?: number | null;
             /** Served Provider */
@@ -2506,8 +2499,6 @@ export interface components {
             retrieved_chunks?: {
                 [key: string]: unknown;
             } | null;
-            /** Routing Reason */
-            routing_reason?: string | null;
             /** Run Metadata */
             run_metadata?: {
                 [key: string]: unknown;
@@ -2577,8 +2568,6 @@ export interface components {
             retrieved_chunks?: {
                 [key: string]: unknown;
             } | null;
-            /** Routing Reason */
-            routing_reason?: string | null;
             /** Run Metadata */
             run_metadata?: {
                 [key: string]: unknown;
@@ -2656,22 +2645,10 @@ export interface components {
         };
         /** ScoreSummaryResponse */
         ScoreSummaryResponse: {
-            /** Assignment */
-            assignment: string;
-            /** Categories */
-            categories: {
-                [key: string]: number;
-            };
             /** Count */
             count: number;
-            /** Data Type */
-            data_type: string;
             /** Errors */
             errors: number;
-            /** Evaluator Name */
-            evaluator_name: string | null;
-            /** Evaluator Version Id */
-            evaluator_version_id: string | null;
             /** Mean */
             mean: number | null;
             /** Missing */
@@ -2680,8 +2657,6 @@ export interface components {
             name: string;
             /** Passed */
             passed: number;
-            /** Required */
-            required: boolean;
         };
         /** SubmittedCheck */
         SubmittedCheck: {

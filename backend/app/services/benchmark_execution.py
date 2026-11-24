@@ -124,6 +124,52 @@ async def execution_deadline(db, *, kind, resource_id, attempt=None):
     return aware(row.deadline_at)
 
 
+async def reconcile_stranded_benchmarks(db) -> int:
+    """Mark active benchmarks failed when their reservation is missing, released, or expired."""
+    from app.models.experiment import Experiment
+    from app.models.experiment_attempt import ExperimentAttempt
+    from app.schemas.experiment import ExperimentStatus
+
+    now = utcnow()
+    active_experiments = (
+        await db.scalars(
+            select(Experiment).where(
+                Experiment.deleted_at.is_(None),
+                Experiment.status.in_((ExperimentStatus.QUEUED, ExperimentStatus.RUNNING)),
+            )
+        )
+    ).all()
+    reconciled = 0
+    for exp in active_experiments:
+        reservation = await db.scalar(
+            select(BenchmarkReservation).where(
+                BenchmarkReservation.kind == "benchmark",
+                BenchmarkReservation.resource_id == str(exp.id),
+                BenchmarkReservation.attempt == exp.current_attempt,
+            )
+        )
+        is_stranded = (
+            reservation is None
+            or reservation.released_at is not None
+            or aware(reservation.expires_at) <= now
+        )
+        if not is_stranded:
+            continue
+        exp.status = ExperimentStatus.FAILED
+        exp.completed_at = now
+        exp.error_message = "Execution interrupted by server restart; completed cases were kept"
+        attempt_row = await db.get(ExperimentAttempt, (exp.id, exp.current_attempt))
+        if attempt_row is not None:
+            attempt_row.status = "failed"
+            attempt_row.completed_at = now
+        if reservation is not None and reservation.released_at is None:
+            reservation.released_at = now
+        reconciled += 1
+    if reconciled:
+        await db.commit()
+    return reconciled
+
+
 class BudgetedEngine:
     """Serialize generation and check ownership before every provider call.
 
@@ -185,9 +231,6 @@ class BudgetedEngine:
                 "latency_kind": result.latency_kind,
             })
             return result
-
-    def generate_batch(self, prompts, config, max_workers=1):
-        return [self.generate(prompt, config) for prompt in prompts]
 
     def __getattr__(self, name):
         return getattr(self.engine, name)

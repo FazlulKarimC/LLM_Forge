@@ -20,15 +20,15 @@ from app.core.pricing import get_model_pricing, estimate_cost, ModelPricing, DEF
 from app.services.metrics_service import MetricsService
 from app.schemas.experiment import ExperimentCreate, ExperimentConfig, ExperimentResponse, ExperimentStatus
 
-pytestmark = pytest.mark.usefixtures("legacy_route_identity")
+pytestmark = pytest.mark.usefixtures("mock_project_identity")
 
 
 # =============================================================================
-# Phase 3: Pricing Module Tests
+# Pricing Module Tests
 # =============================================================================
 
 class TestPricingLookup:
-    """Tests for model pricing lookup (Phase 3)."""
+    """Tests for model pricing lookup."""
 
     def test_exact_match_hf_free_tier(self):
         """HuggingFace free-tier models should have $0 pricing."""
@@ -57,7 +57,7 @@ class TestPricingLookup:
 
 
 class TestCostEstimation:
-    """Tests for cost estimation (Phase 3)."""
+    """Tests for cost estimation."""
 
     def test_free_tier_zero_cost(self):
         """HF free-tier models should estimate $0 cost."""
@@ -91,11 +91,11 @@ class TestCostEstimation:
 
 
 # =============================================================================
-# Phase 3: Cost Metrics in MetricsService
+# Cost Metrics in MetricsService
 # =============================================================================
 
 class TestCostMetrics:
-    """Tests for cost computation within MetricsService (Phase 3)."""
+    """Tests for cost computation within MetricsService."""
 
     def test_compute_cost_free_tier(self):
         """Cost metrics from free-tier model should show $0."""
@@ -165,11 +165,11 @@ class TestCostMetrics:
 
 
 # =============================================================================
-# Phase 1.3: Auto-Generated Summary
+# Auto-Generated Summary
 # =============================================================================
 
 class TestExperimentSummary:
-    """Tests for auto-generated experiment summary (Phase 1.3)."""
+    """Tests for auto-generated experiment summary."""
 
     def test_summary_includes_accuracy_and_latency(self):
         """Summary should mention accuracy percentage and latency."""
@@ -248,11 +248,11 @@ class TestExperimentSummary:
 
 
 # =============================================================================
-# Phase 2: Reproducibility — Run Manifest & Tags
+# Reproducibility — Run Manifest & Tags
 # =============================================================================
 
 class TestRunManifest:
-    """Tests for run manifest generation (Phase 2)."""
+    """Tests for run manifest generation."""
 
     def test_manifest_hash_deterministic(self):
         """Same config should produce identical manifest hash."""
@@ -285,7 +285,7 @@ class TestRunManifest:
 
 
 class TestTagsInSchema:
-    """Tests for tags support in experiment schemas (Phase 2)."""
+    """Tests for tags support in experiment schemas."""
 
     def test_experiment_create_with_tags(self):
         """ExperimentCreate should accept tags."""
@@ -325,11 +325,11 @@ class TestTagsInSchema:
 
 
 # =============================================================================
-# Phase 5: Tag Filtering API
+# Tag Filtering API
 # =============================================================================
 
 class TestTagFilteringAPI:
-    """Tests for tag-based experiment filtering (Phase 2 + 5)."""
+    """Tests for tag-based experiment filtering."""
 
     @patch('app.api.experiments.ExperimentService')
     def test_tag_filter_query_param_accepted(self, MockServiceClass):

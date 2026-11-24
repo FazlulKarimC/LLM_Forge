@@ -9,11 +9,11 @@ See [Architecture](../docs/ARCHITECTURE.md) and [Development Guide](../docs/DEVE
 ## Technology Stack
 
 - **API Framework:** FastAPI (Python 3.12), Pydantic v2 (`extra="forbid"` / strict contracts)
-- **Database:** PostgreSQL via Async SQLAlchemy 2 + Alembic (`head = s2t3u4v5w6x7`)
+- **Database:** PostgreSQL via Async SQLAlchemy 2 + Alembic (`head = t3u4v5w6x7y8`)
 - **Auth & Scoping:** Clerk RS256 JWT validation + SHA-256 project API keys (`prompts:read`, `prompts:write`, `evaluations:read`, `evaluations:write`)
 - **Inference Adapters:** Hugging Face Inference API, OpenRouter, Groq, Custom OpenAI-compatible (dev only), MockEngine
 - **Local-Only RAG (Optional):** Qdrant (`qdrant-client`), BM25 (`rank-bm25`), cross-encoder reranking when `RAG_ENABLED=true`
-- **Metrics & Statistics:** NumPy, SciPy / statsmodels (Wilson score CIs, McNemar's test, Cohen's *h*)
+- **Metrics & Statistics:** NumPy, statsmodels (with SciPy chi-squared via statsmodels for Wilson score CIs, McNemar's test, Cohen's *h*)
 
 ---
 
@@ -21,7 +21,7 @@ See [Architecture](../docs/ARCHITECTURE.md) and [Development Guide](../docs/DEVE
 
 ```text
 backend/
-├── alembic/                 # Database migrations (head: s2t3u4v5w6x7)
+├── alembic/                 # Database migrations (head: t3u4v5w6x7y8)
 ├── app/
 │   ├── api/                 # Workspaces, prompt library, SDK routes, evaluations, experiments, results, health, capabilities
 │   ├── core/                # Config, Clerk/project-key tenancy, request limits, exception handlers, diagnostics
@@ -39,7 +39,7 @@ backend/
 ├── configs/                 # Few-shot CoT examples & sample diagnostic dataset
 ├── data/                    # Bundled diagnostic benchmark datasets & knowledge base articles
 ├── scripts/                 # OpenAPI export, migration rehearsal, Postgres lock check, SDK smoke, Qdrant indexer
-└── tests/                   # 522+ automated tests (SQLite unit/integration + Postgres concurrency suite)
+└── tests/                   # Automated tests (SQLite unit/integration + Postgres concurrency suite)
 ```
 
 ---

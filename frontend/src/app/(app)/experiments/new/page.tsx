@@ -80,6 +80,7 @@ const providerOptions: readonly ExperimentBuilderOption[] = [
   { value: "openrouter", label: "OpenRouter", description: "Use an OpenRouter model ID supported by your account" },
   { value: "groq", label: "Groq", description: "Use a Groq model ID supported by your account" },
   { value: "custom", label: "Custom endpoint (dev only)", description: "Your own OpenAI-compatible endpoint for local or development-only testing" },
+  { value: "mock", label: "Mock (deterministic)", description: "Deterministic provider-free simulation for workflow smoke checks" },
 ] as const;
 
 const retrievalOptions: readonly ExperimentBuilderOption[] = [
@@ -148,7 +149,7 @@ export default function NewExperimentPage() {
     model_name: "meta-llama/Llama-3.2-1B-Instruct",
     reasoning_method: "naive" as "naive" | "cot" | "react",
     dataset_name: "trivia_qa",
-    provider: "auto" as "auto" | "hf_api" | "openrouter" | "groq" | "custom",
+    provider: "auto" as "auto" | "hf_api" | "openrouter" | "groq" | "custom" | "mock",
     temperature: 0.1,
     max_tokens: 150,
     num_samples: 10,

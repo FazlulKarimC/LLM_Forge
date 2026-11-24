@@ -60,7 +60,7 @@ async def _execute_inline(
         try:
             async with async_session_maker() as fallback_session:
                 fallback_svc = ExperimentService(fallback_session)
-                changed = await fallback_svc._fail_active_attempt(
+                changed = await fallback_svc.fail_active_attempt(
                     experiment_id,
                     f"Execution failed ({type(e).__name__})",
                     attempt=expected_attempt,
@@ -296,7 +296,7 @@ async def set_baseline(
         raise HTTPException(status_code=400, detail=str(e))
     
     exp_service = ExperimentService(db)
-    return exp_service._to_response(experiment)
+    return exp_service.to_response(experiment)
 
 
 @router.delete("/{experiment_id}/set-baseline", response_model=ExperimentResponse)
@@ -315,4 +315,4 @@ async def unset_baseline(
         raise HTTPException(status_code=400, detail=str(e))
     
     exp_service = ExperimentService(db)
-    return exp_service._to_response(experiment)
+    return exp_service.to_response(experiment)

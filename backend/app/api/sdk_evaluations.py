@@ -21,7 +21,7 @@ from app.schemas.contracts import (
     EvaluationSummaryResponse,
 )
 from app.schemas.evaluation import EvaluationSubmission, LocalEvaluationSubmission
-from app.services import evaluation_recovery, evaluation_runs
+from app.services import evaluation_queries, evaluation_runs
 
 router = APIRouter(tags=["SDK evaluations"])
 local_reports_router = APIRouter(route_class=LocalReportRoute)
@@ -60,7 +60,7 @@ async def run_summary(
     project_id: UUID = Depends(get_evaluation_read_project),
     db: AsyncSession = Depends(get_db),
 ):
-    return await evaluation_recovery.summary(db, run_id)
+    return await evaluation_queries.summary(db, run_id)
 
 
 @router.get("/runs/{run_id}/cases", response_model=CasePageResponse)
@@ -76,7 +76,7 @@ async def run_cases(
     project_id: UUID = Depends(get_evaluation_read_project),
     db: AsyncSession = Depends(get_db),
 ):
-    return await evaluation_recovery.cases(
+    return await evaluation_queries.cases(
         db, run_id, offset, limit, filter, reference_id
     )
 
@@ -88,7 +88,7 @@ async def read_case(
     project_id: UUID = Depends(get_evaluation_read_project),
     db: AsyncSession = Depends(get_db),
 ):
-    return await evaluation_recovery.case_detail(db, run_id, case_index)
+    return await evaluation_queries.case_detail(db, run_id, case_index)
 
 
 @local_reports_router.post(

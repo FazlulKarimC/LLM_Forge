@@ -1,5 +1,5 @@
 """
-Agent Service (Phase 6)
+Agent Service
 
 ReAct (Reasoning + Acting) agent implementation.
 Supports tool-using agents with Thought/Action/Observation loop.

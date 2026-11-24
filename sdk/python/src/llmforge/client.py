@@ -311,7 +311,7 @@ class LLMForge:
         scoring_fingerprint: str | None = None,
         metrics: dict[str, float] | None = None,
         idempotency_key: str | None = None,
-    ) -> str:
+    ) -> dict[str, Any]:
         """Persist locally computed per-case outputs/checks for dashboard inspection."""
         body: dict[str, Any] = {
             "prompt_version_id": prompt_version_id,
@@ -331,7 +331,7 @@ class LLMForge:
                 body=body,
                 headers={"Idempotency-Key": idempotency_key} if idempotency_key else None,
             )
-        )["id"]
+        )
 
 
     def submit_local_evaluation(

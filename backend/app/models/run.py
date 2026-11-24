@@ -129,9 +129,8 @@ class Run(Base):
     # ----- Audit metadata (parse_method, etc.) -----
     run_metadata: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
 
-    # ----- Routing telemetry (Phase: Adaptive Router) -----
+    # ----- Provider telemetry -----
     served_provider: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    routing_reason: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     cost_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     
     # ----- Timestamps -----

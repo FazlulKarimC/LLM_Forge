@@ -1,5 +1,5 @@
 """
-Tests for RegressionService — Phase 2I.
+Tests for RegressionService.
 
 Covers:
 - Aggregate threshold checks (accuracy delta, F1 delta)
@@ -42,7 +42,6 @@ class MockRun:
     retrieved_chunks: Optional[Any] = None
     grader_results: Optional[Dict] = None
     served_provider: Optional[str] = None
-    routing_reason: Optional[str] = None
 
 
 @dataclass
@@ -140,8 +139,8 @@ class TestCompareRunSets:
             MockRun(example_id="ex_1", is_correct=False, score=0.0, served_provider="openrouter"),
         ]
         runs_b = [
-            MockRun(example_id="ex_0", is_correct=True, score=1.0, served_provider="groq", routing_reason="fallback_1"),
-            MockRun(example_id="ex_1", is_correct=True, score=1.0, served_provider="groq", routing_reason="fallback_1"),
+            MockRun(example_id="ex_0", is_correct=True, score=1.0, served_provider="groq"),
+            MockRun(example_id="ex_1", is_correct=True, score=1.0, served_provider="groq"),
         ]
 
         result = StatisticalService.compare_run_sets(runs_a, runs_b)

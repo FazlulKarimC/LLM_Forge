@@ -1,5 +1,5 @@
 """
-Inference Optimization Services — Phase 8
+Inference Optimization Services
 
 Provides:
 - PromptCache: LRU cache for deterministic prompt results
@@ -219,7 +219,6 @@ class OptimizationReport:
     """
     cache_stats: Dict[str, Any] = field(default_factory=dict)
     profiling_summary: Dict[str, Dict[str, float]] = field(default_factory=dict)
-    batch_stats: Dict[str, Any] = field(default_factory=dict)
     total_wall_time_ms: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
@@ -227,6 +226,5 @@ class OptimizationReport:
         return {
             "cache_stats": self.cache_stats,
             "profiling_summary": self.profiling_summary,
-            "batch_stats": self.batch_stats,
             "total_wall_time_ms": round(self.total_wall_time_ms, 2),
         }

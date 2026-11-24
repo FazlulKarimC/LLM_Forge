@@ -36,7 +36,7 @@ def verify_client(read_key, evaluation_key):
         detail = forge.get_evaluation(result.id)
         assert detail.meets_threshold() and detail.run["config"]["source"] == "sdk_local"
         assert detail.results == []
-        submitted_id = forge.submit_evaluation(
+        submitted = forge.submit_evaluation(
             prompt.id,
             dataset_name="SDK cases",
             model="sdk-local-echo",
@@ -51,7 +51,7 @@ def verify_client(read_key, evaluation_key):
                 }
             ],
         )
-        case_page = forge.list_evaluation_cases(submitted_id)
+        case_page = forge.list_evaluation_cases(submitted["id"])
         assert case_page["total"] == 1 and case_page["items"][0]["output"] == "Hello"
 
 

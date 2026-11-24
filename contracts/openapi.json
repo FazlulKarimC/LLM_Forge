@@ -788,6 +788,13 @@
       },
       "EvaluationCapabilities": {
         "properties": {
+          "benchmark_providers": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceProvider"
+            },
+            "title": "Benchmark Providers",
+            "type": "array"
+          },
           "benchmarks": {
             "$ref": "#/components/schemas/HostedBenchmarkProfile"
           },
@@ -795,7 +802,7 @@
             "title": "External Submissions",
             "type": "boolean"
           },
-          "generation_providers": {
+          "playground_providers": {
             "items": {
               "enum": [
                 "mock",
@@ -805,25 +812,13 @@
               ],
               "type": "string"
             },
-            "title": "Generation Providers",
-            "type": "array"
-          },
-          "judge_providers": {
-            "items": {
-              "enum": [
-                "groq",
-                "openrouter",
-                "openai"
-              ],
-              "type": "string"
-            },
-            "title": "Judge Providers",
+            "title": "Playground Providers",
             "type": "array"
           }
         },
         "required": [
-          "generation_providers",
-          "judge_providers",
+          "benchmark_providers",
+          "playground_providers",
           "external_submissions",
           "benchmarks"
         ],
@@ -1068,14 +1063,10 @@
         "properties": {
           "generation": {
             "$ref": "#/components/schemas/TokenUsage"
-          },
-          "judging": {
-            "$ref": "#/components/schemas/TokenUsage"
           }
         },
         "required": [
-          "generation",
-          "judging"
+          "generation"
         ],
         "title": "EvaluationUsage",
         "type": "object"
@@ -1188,7 +1179,7 @@
           "provider": {
             "$ref": "#/components/schemas/InferenceProvider",
             "default": "auto",
-            "description": "Inference provider (auto=router picks best available)"
+            "description": "Inference provider adapter (auto picks first configured provider)"
           },
           "rag": {
             "anyOf": [
@@ -1297,7 +1288,7 @@
           "provider": {
             "$ref": "#/components/schemas/InferenceProvider",
             "default": "auto",
-            "description": "Inference provider (auto=router picks best available)"
+            "description": "Inference provider adapter (auto picks first configured provider)"
           },
           "rag": {
             "anyOf": [
@@ -1978,7 +1969,8 @@
           "hf_api",
           "openrouter",
           "groq",
-          "custom"
+          "custom",
+          "mock"
         ],
         "title": "InferenceProvider",
         "type": "string"
@@ -2046,10 +2038,6 @@
             ],
             "title": "Revoked At"
           },
-          "scope": {
-            "title": "Scope",
-            "type": "string"
-          },
           "scopes": {
             "items": {
               "type": "string"
@@ -2066,7 +2054,6 @@
           "id",
           "name",
           "prefix",
-          "scope",
           "scopes",
           "created_at",
           "revoked_at",
@@ -2107,10 +2094,6 @@
             ],
             "title": "Revoked At"
           },
-          "scope": {
-            "title": "Scope",
-            "type": "string"
-          },
           "scopes": {
             "items": {
               "type": "string"
@@ -2123,7 +2106,6 @@
           "id",
           "name",
           "prefix",
-          "scope",
           "scopes",
           "created_at",
           "revoked_at"
@@ -3473,17 +3455,6 @@
             ],
             "title": "Latency Ms"
           },
-          "routing_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Routing Reason"
-          },
           "score": {
             "anyOf": [
               {
@@ -3780,17 +3751,6 @@
               }
             ],
             "title": "Retrieved Chunks"
-          },
-          "routing_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Routing Reason"
           },
           "run_metadata": {
             "anyOf": [
@@ -4101,17 +4061,6 @@
             ],
             "title": "Retrieved Chunks"
           },
-          "routing_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Routing Reason"
-          },
           "run_metadata": {
             "anyOf": [
               {
@@ -4326,50 +4275,13 @@
       },
       "ScoreSummaryResponse": {
         "properties": {
-          "assignment": {
-            "title": "Assignment",
-            "type": "string"
-          },
-          "categories": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Categories",
-            "type": "object"
-          },
           "count": {
             "title": "Count",
             "type": "integer"
           },
-          "data_type": {
-            "title": "Data Type",
-            "type": "string"
-          },
           "errors": {
             "title": "Errors",
             "type": "integer"
-          },
-          "evaluator_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Evaluator Name"
-          },
-          "evaluator_version_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Evaluator Version Id"
           },
           "mean": {
             "anyOf": [
@@ -4393,25 +4305,15 @@
           "passed": {
             "title": "Passed",
             "type": "integer"
-          },
-          "required": {
-            "title": "Required",
-            "type": "boolean"
           }
         },
         "required": [
-          "assignment",
           "name",
-          "evaluator_name",
-          "evaluator_version_id",
-          "data_type",
-          "required",
           "count",
           "errors",
           "passed",
           "missing",
-          "mean",
-          "categories"
+          "mean"
         ],
         "title": "ScoreSummaryResponse",
         "type": "object"

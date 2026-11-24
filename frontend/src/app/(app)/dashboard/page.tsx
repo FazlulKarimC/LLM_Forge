@@ -16,10 +16,10 @@ import { listPrompts } from "@/features/prompts/api/prompt-api";
 import { getReadinessStatus, listExperimentsSlim } from "@/lib/api";
 import { PageHeader, StatusPill } from "@/components/ui/primitives";
 
-function evaluationSourceLabel(source?: string, isMock?: boolean) {
+function evaluationSourceLabel(source?: string) {
   if (source === "sdk_local") return "SDK summary · Local execution";
   if (source === "sdk_submission") return "SDK cases · Local execution";
-  return isMock ? "Demo" : "Live provider";
+  return "SDK evaluation";
 }
 
 export default function DashboardPage() {
@@ -159,7 +159,7 @@ export default function DashboardPage() {
                     </p>
                     <p className="mt-1 text-xs text-(--muted-foreground)">
                       {new Date(run.created_at).toLocaleString()} ·{" "}
-                      {evaluationSourceLabel(run.config.source, run.config.is_mock)}
+                      {evaluationSourceLabel(run.config.source)}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">

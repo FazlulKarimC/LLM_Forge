@@ -24,12 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class StatisticalService:
-    """
-    Service for statistical comparison of experiments.
-    
-    Used in Phase 4 to validate whether CoT improves over
-    Naive prompting with statistical significance.
-    """
+    """Service for statistical comparison of experiments."""
     
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -262,8 +257,8 @@ class StatisticalService:
         from app.models.experiment_attempt import ExperimentAttempt
         attempt_a = await current_number(self.db, experiment_a_id, attempt_a, legacy_metrics=True)
         attempt_b = await current_number(self.db, experiment_b_id, attempt_b, legacy_metrics=True)
-        runs_a = list((await self.db.scalars(select(Run).options(load_only(Run.example_id, Run.is_correct, Run.score, Run.raw_output, Run.expected_output, Run.run_metadata, Run.served_provider, Run.routing_reason, Run.attempt)).where(Run.experiment_id == experiment_a_id, Run.attempt == attempt_a))).all())
-        runs_b = list((await self.db.scalars(select(Run).options(load_only(Run.example_id, Run.is_correct, Run.score, Run.raw_output, Run.expected_output, Run.run_metadata, Run.served_provider, Run.routing_reason, Run.attempt)).where(Run.experiment_id == experiment_b_id, Run.attempt == attempt_b))).all())
+        runs_a = list((await self.db.scalars(select(Run).options(load_only(Run.example_id, Run.is_correct, Run.score, Run.raw_output, Run.expected_output, Run.run_metadata, Run.served_provider, Run.attempt)).where(Run.experiment_id == experiment_a_id, Run.attempt == attempt_a))).all())
+        runs_b = list((await self.db.scalars(select(Run).options(load_only(Run.example_id, Run.is_correct, Run.score, Run.raw_output, Run.expected_output, Run.run_metadata, Run.served_provider, Run.attempt)).where(Run.experiment_id == experiment_b_id, Run.attempt == attempt_b))).all())
         if not runs_a or not runs_b:
             raise ValueError("Both selected attempts must have runs to compare")
         result = self.compare_run_sets(runs_a, runs_b)
@@ -480,8 +475,6 @@ class StatisticalService:
         routing_summary = {
             "providers_a": StatisticalService._nonempty_attr_values(runs_a, "served_provider"),
             "providers_b": StatisticalService._nonempty_attr_values(runs_b, "served_provider"),
-            "routing_reasons_a": StatisticalService._nonempty_attr_values(runs_a, "routing_reason"),
-            "routing_reasons_b": StatisticalService._nonempty_attr_values(runs_b, "routing_reason"),
         }
         warnings = StatisticalService._comparison_warnings(
             num_common_examples=len(correct_a),

@@ -31,7 +31,7 @@ class KeyCreate(StrictModel):
 
 
 def key_response(key):
-    return {"id": key.id, "name": key.name, "prefix": key.prefix, "scope": "prompts:read",
+    return {"id": key.id, "name": key.name, "prefix": key.prefix,
         "scopes": key.scopes,
         "created_at": key.created_at, "revoked_at": key.revoked_at}
 

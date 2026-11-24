@@ -61,19 +61,24 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Application lifespan manager.
-    
-    Log configuration and reconcile one bounded batch of interrupted legacy work.
-    The runner then sleeps until a request; no provider/vector call occurs here.
-    """
+    """Application lifespan manager: log config and reconcile stranded benchmarks."""
     # Startup
     logger.info("Starting %s v%s (env=%s)", settings.PROJECT_NAME, settings.VERSION, settings.ENVIRONMENT)
     logger.info("RAG enabled: %s", settings.RAG_ENABLED)
     logger.info("Data directory: %s", settings.data_dir)
 
-    # Preflight checks
-    if settings.ENVIRONMENT != "development" and not settings.DATABASE_URL:
+    if settings.DATABASE_URL:
+        try:
+            from app.core.database import async_session_maker
+            from app.services.benchmark_execution import reconcile_stranded_benchmarks
+
+            async with async_session_maker() as session:
+                reconciled = await reconcile_stranded_benchmarks(session)
+                if reconciled:
+                    logger.info("Reconciled %s stranded benchmark run(s) on startup", reconciled)
+        except Exception as exc:
+            logger.warning("Startup benchmark reconciliation skipped: %s", type(exc).__name__)
+    elif settings.ENVIRONMENT != "development":
         logger.error("DATABASE_URL is not set — database operations will fail")
 
     logger.info("CORS allowed origins: %s", settings.cors_origins_list)

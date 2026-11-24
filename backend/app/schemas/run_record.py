@@ -61,9 +61,8 @@ class RunRecordDict(TypedDict, total=False):
     # ── Grading ──
     grader_results: Optional[dict]
 
-    # ── Routing telemetry ──
+    # ── Provider telemetry ──
     served_provider: Optional[str]
-    routing_reason: Optional[str]
     cost_usd: Optional[float]
 
     # ── Audit metadata ──
@@ -101,7 +100,6 @@ def build_run_record(
     error_message: Optional[str] = None,
     # Routing
     served_provider: Optional[str] = None,
-    routing_reason: Optional[str] = None,
     cost_usd: Optional[float] = None,
     # Audit
     run_metadata: Optional[dict] = None,
@@ -149,8 +147,6 @@ def build_run_record(
         record["tool_calls"] = tool_calls
     if served_provider is not None:
         record["served_provider"] = served_provider
-    if routing_reason is not None:
-        record["routing_reason"] = routing_reason
     if cost_usd is not None:
         record["cost_usd"] = cost_usd
     if run_metadata is not None:

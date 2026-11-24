@@ -27,51 +27,33 @@ async def find_run(db, run_id: UUID):
     return run
 
 
-def score_summary(results, total, config=None):
+def score_summary(results, total):
     """Aggregate per-check pass counts and means from EvaluationResult rows."""
     summaries = {}
     for result in results:
-        for index, check in enumerate(result.get("checks", [])):
-            key = (
-                check.get("assignment", f"inline:{index}"),
-                check.get("name", check["kind"]),
-            )
+        for check in result.get("checks", []):
+            name = check.get("name", check["kind"])
             metric = summaries.setdefault(
-                key,
+                name,
                 {
-                    "assignment": key[0],
-                    "name": key[1],
-                    "evaluator_name": check.get("evaluator_name"),
-                    "evaluator_version_id": check.get("evaluator_version_id"),
-                    "data_type": check.get(
-                        "data_type", "numeric" if check.get("score") is not None else "boolean"
-                    ),
-                    "required": check.get("required", True),
+                    "name": name,
                     "count": 0,
                     "errors": 0,
                     "passed": 0,
                     "sum": 0.0,
-                    "categories": {},
                 },
             )
             if check.get("error"):
                 metric["errors"] += 1
                 continue
-            value = check.get("value", check.get("score", check["passed"]))
+            value = check.get("score", check["passed"])
             metric["count"] += 1
             metric["passed"] += int(check["passed"])
-            if metric["data_type"] == "categorical":
-                metric["categories"][value] = metric["categories"].get(value, 0) + 1
-            else:
-                metric["sum"] += float(value)
+            metric["sum"] += float(value)
     for metric in summaries.values():
         metric["missing"] = max(0, total - metric["count"] - metric["errors"])
         summed = metric.pop("sum")
-        metric["mean"] = (
-            summed / metric["count"]
-            if metric["count"] and metric["data_type"] != "categorical"
-            else None
-        )
+        metric["mean"] = summed / metric["count"] if metric["count"] else None
     return list(summaries.values())
 
 
@@ -144,7 +126,7 @@ async def get_run(run_id: UUID, db: AsyncSession):
     response = {
         "run": run_response(run),
         "results": result_rows,
-        "score_summary": score_summary(result_rows, run.total, run.config),
+        "score_summary": score_summary(result_rows, run.total),
     }
     await db.commit()
     return response
@@ -183,12 +165,9 @@ async def submit_results(data: EvaluationSubmission, db: AsyncSession, token=Non
         "prompt_name": prompt.name,
         "prompt_version": version.version,
         "dataset_name": data.dataset_name,
-        "dataset_version": None,
         "dataset_fingerprint": data.dataset_fingerprint,
         "scoring_fingerprint": data.scoring_fingerprint,
         "reporting": "cases",
-        "is_mock": False,
-        "assertions": [],
         "metrics": data.metrics,
     }
     run = EvaluationRun(

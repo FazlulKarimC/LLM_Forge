@@ -479,16 +479,28 @@ def test_react_stop_prevents_a_tool_call_after_generation():
     assert engine.calls == 1
 
 
-def test_explicit_hf_provider_does_not_use_the_default_mock_engine(monkeypatch):
+def test_explicit_provider_never_silently_uses_mock_engine(monkeypatch):
     from app.services.inference.engine_factory import create_inference_engine
 
     constructor = Mock(return_value=FakeEngine())
     monkeypatch.setattr("app.services.inference.hf_api_engine.HFAPIEngine", constructor)
     engine, label = create_inference_engine(
-        model_name="real-model", provider_value="hf_api"
+        model_name="mock-model", provider_value="hf_api"
     )
     assert engine is constructor.return_value
     assert label == "hf_api"
+
+    mock_engine, mock_label = create_inference_engine(
+        model_name="any-model", provider_value="mock"
+    )
+    assert mock_label == "mock"
+    assert type(mock_engine).__name__ == "MockEngine"
+
+    auto_mock, auto_label = create_inference_engine(
+        model_name="mock-model", provider_value="auto"
+    )
+    assert auto_label == "mock"
+    assert type(auto_mock).__name__ == "MockEngine"
 
 
 @pytest.mark.asyncio
@@ -534,3 +546,56 @@ async def test_judge_job_uses_budget_and_releases_reservation(api, monkeypatch):
             )
         )
         assert reservation.released_at is not None
+
+
+@pytest.mark.asyncio
+async def test_reconcile_stranded_benchmarks_fails_expired_and_preserves_live(api):
+    from app.models.experiment_attempt import ExperimentAttempt
+    from app.services.benchmark_execution import reconcile_stranded_benchmarks
+
+    app, client, sessions = api
+    _, headers = await bootstrap(app, client, "benchmark-reconcile")
+    expired_id = await create_benchmark(client, headers)
+    no_res_id = await create_benchmark(client, headers)
+    live_id = await create_benchmark(client, headers)
+
+    async with sessions() as db:
+        service = ExperimentService(db)
+        await service.queue_for_execution(expired_id)
+        exp_row = await db.get(Experiment, expired_id)
+        exp_row.status = ExperimentStatus.RUNNING
+        res = await db.scalar(
+            select(BenchmarkReservation).where(BenchmarkReservation.resource_id == str(expired_id))
+        )
+        res.expires_at = utcnow() - timedelta(seconds=5)
+
+        no_res_row = await db.get(Experiment, no_res_id)
+        no_res_row.status = ExperimentStatus.QUEUED
+
+        live_row = await db.get(Experiment, live_id)
+        live_row.status = ExperimentStatus.RUNNING
+        live_res = BenchmarkReservation(
+            project_id=live_row.project_id,
+            kind="benchmark",
+            resource_id=str(live_id),
+            attempt=live_row.current_attempt,
+            deadline_at=utcnow() + timedelta(seconds=60),
+            expires_at=utcnow() + timedelta(seconds=90),
+        )
+        db.add(live_res)
+        await db.commit()
+
+    async with sessions() as db:
+        count = await reconcile_stranded_benchmarks(db)
+        assert count == 2
+
+    async with sessions() as db:
+        assert (await db.get(Experiment, expired_id)).status == ExperimentStatus.FAILED
+        assert "server restart" in (await db.get(Experiment, expired_id)).error_message
+        assert (await db.get(ExperimentAttempt, (expired_id, 1))).status == "failed"
+        assert (
+            await db.scalar(select(BenchmarkReservation).where(BenchmarkReservation.resource_id == str(expired_id)))
+        ).released_at is not None
+
+        assert (await db.get(Experiment, no_res_id)).status == ExperimentStatus.FAILED
+        assert (await db.get(Experiment, live_id)).status == ExperimentStatus.RUNNING

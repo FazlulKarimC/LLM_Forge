@@ -67,21 +67,3 @@ class TestOpenAIEngine:
         assert result.failure_mode == FailureMode.UNKNOWN
         assert result.latency_kind == "http_wall_time"
         assert result.error_message == "Provider request failed (ValueError)"
-
-    @patch('app.services.inference.openai_engine.OpenAIEngine.generate')
-    def test_generate_batch(self, mock_generate):
-        mock_generate.side_effect = [
-            MagicMock(text="Response 1"),
-            MagicMock(text="Response 2")
-        ]
-        
-        engine = OpenAIEngine(base_url="http://test.local/v1", api_key="key", model_name="test-model")
-        config = GenerationConfig(temperature=0.5, max_tokens=100, top_p=0.9)
-        
-        results = engine.generate_batch(["Prompt 1", "Prompt 2"], config)
-        
-        assert len(results) == 2
-        # Since order is not guaranteed with ThreadPoolExecutor, we check texts
-        texts = [r.text for r in results]
-        assert "Response 1" in texts
-        assert "Response 2" in texts

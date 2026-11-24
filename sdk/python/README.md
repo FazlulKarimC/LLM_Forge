@@ -97,7 +97,7 @@ from llmforge import LLMForge
 
 with LLMForge() as forge:
     prompt = forge.get_prompt("Echo", version=1)
-    run_id = forge.submit_evaluation(
+    run = forge.submit_evaluation(
         prompt.id,
         dataset_name="Custom Support Suite",
         model="gpt-4o-mini",
@@ -118,6 +118,7 @@ with LLMForge() as forge:
             },
         ],
     )
+    run_id = run["id"]
     detail = forge.get_evaluation(run_id)
     summary = forge.get_evaluation_summary(run_id)
     cases_page = forge.list_evaluation_cases(run_id, filter="all")

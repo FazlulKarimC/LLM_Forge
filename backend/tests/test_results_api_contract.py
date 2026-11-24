@@ -55,7 +55,7 @@ class TestMetricsResponseContract:
 
 
 class TestRunSummaryContract:
-    def test_run_summary_includes_rag_chunks_grader_results_and_routing_metadata(self):
+    def test_run_summary_includes_rag_chunks_grader_results_and_provider_metadata(self):
         run = Run(
             experiment_id=uuid.uuid4(),
             example_id="ex-1",
@@ -69,7 +69,6 @@ class TestRunSummaryContract:
             retrieved_chunks={"chunks": [{"text": "chunk text", "score": 0.9}]},
             grader_results={"latency_budget": {"status": "pass", "reason": "ok"}},
             served_provider="openrouter",
-            routing_reason="fallback_1",
             cost_usd=0.0123,
         )
 
@@ -78,5 +77,4 @@ class TestRunSummaryContract:
         assert summary.retrieved_chunks["chunks"][0]["text"] == "chunk text"
         assert summary.grader_results["latency_budget"]["status"] == "pass"
         assert summary.served_provider == "openrouter"
-        assert summary.routing_reason == "fallback_1"
         assert summary.cost_usd == 0.0123

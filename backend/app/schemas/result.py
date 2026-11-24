@@ -81,7 +81,6 @@ class RunSummary(BaseModel):
     grader_results: Optional[Dict[str, Any]] = None
     retrieved_chunks: Optional[Dict[str, Any]] = None
     served_provider: Optional[str] = None
-    routing_reason: Optional[str] = None
     cost_usd: Optional[float] = None
     run_metadata: Optional[Dict[str, Any]] = None
     tokens_input: Optional[int] = None
@@ -107,7 +106,6 @@ class RunGridSummary(BaseModel):
     latency_ms: Optional[float] = None
     failure_mode: Optional[str] = None
     served_provider: Optional[str] = None
-    routing_reason: Optional[str] = None
     cost_usd: Optional[float] = None
     grader_results: Optional[Dict[str, Any]] = None
 

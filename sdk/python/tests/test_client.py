@@ -67,7 +67,7 @@ def test_submission_and_read_request_shape(completed_run, sdk_client):
         return httpx.Response(200, json={"run": completed_run, "results": []})
 
     with sdk_client(handler) as forge:
-        run_id = forge.submit_evaluation(
+        submitted = forge.submit_evaluation(
             "version-id",
             dataset_name="Local QA",
             model="own-model",
@@ -84,13 +84,13 @@ def test_submission_and_read_request_shape(completed_run, sdk_client):
             metrics={"latency": 10},
             idempotency_key="sub-1",
         )
-        assert run_id == "run-id"
+        assert submitted == {"id": "run-id"}
         assert requests[0].url.path.endswith("/submissions")
         assert requests[0].headers["Idempotency-Key"] == "sub-1"
         payload = json.loads(requests[0].content)
         assert payload["dataset_name"] == "Local QA"
         assert payload["metrics"] == {"latency": 10}
-        result = forge.get_evaluation(run_id)
+        result = forge.get_evaluation(submitted["id"])
         assert result.meets_threshold() and result.pass_rate == 1
 
 

@@ -53,7 +53,7 @@ async def test_interrupt_running_experiment_and_fence_worker(api, monkeypatch):
         late_worker = ExperimentService(db)
         with pytest.raises(ExecutionInterrupted):
             await late_worker._lock_active_attempt(experiment_id, 1)
-        assert not await late_worker._fail_active_attempt(
+        assert not await late_worker.fail_active_attempt(
             experiment_id, "Late worker error", attempt=1
         )
         await db.rollback()

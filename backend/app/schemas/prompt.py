@@ -154,8 +154,11 @@ class CompileRequest(VersionCreate):
         return value
 
 
+PlaygroundProvider = Literal["mock", "groq", "openrouter", "openai"]
+
+
 class PlaygroundRequest(CompileRequest):
-    provider: Literal["mock", "groq", "openrouter", "openai"] = "mock"
+    provider: PlaygroundProvider = "mock"
     model: str = Field(default="demo-model", min_length=1, max_length=255)
     api_key: SecretStr | None = Field(default=None, max_length=512)
     temperature: float = Field(default=0.7, ge=0, le=2, allow_inf_nan=False)
