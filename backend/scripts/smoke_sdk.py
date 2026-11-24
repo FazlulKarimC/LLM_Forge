@@ -52,7 +52,7 @@ def verify_client(read_key, evaluation_key):
             ],
         )
         case_page = forge.list_evaluation_cases(submitted["id"])
-        assert case_page["total"] == 1 and case_page["items"][0]["output"] == "Hello"
+        assert case_page["total"] == 1 and case_page["items"][0]["output_preview"] == "Hello"
 
 
 
