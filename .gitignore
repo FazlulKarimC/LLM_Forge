@@ -62,3 +62,7 @@ venv/
 *.bak
 *.db
 
+# Local notes
+INTERVIEW_PREP.md
+
+
