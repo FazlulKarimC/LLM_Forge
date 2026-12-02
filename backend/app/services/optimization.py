@@ -97,6 +97,7 @@ class PromptCache:
         with self._lock:
             if key in self._cache:
                 self._cache.move_to_end(key)
+                self._cache[key] = result
             else:
                 if len(self._cache) >= self.max_size:
                     self._cache.popitem(last=False)  # evict oldest
@@ -115,14 +116,17 @@ class PromptCache:
 
     def stats(self) -> Dict[str, Any]:
         """Return cache statistics as a dict."""
-        return {
-            "hits": self.hits,
-            "misses": self.misses,
-            "hit_rate": round(self.hit_rate, 4),
-            "size": self.size,
-            "max_size": self.max_size,
-            "total_latency_saved_ms": round(self.total_latency_saved_ms, 2),
-        }
+        with self._lock:
+            total = self.hits + self.misses
+            hit_rate = self.hits / total if total > 0 else 0.0
+            return {
+                "hits": self.hits,
+                "misses": self.misses,
+                "hit_rate": round(hit_rate, 4),
+                "size": len(self._cache),
+                "max_size": self.max_size,
+                "total_latency_saved_ms": round(self.total_latency_saved_ms, 2),
+            }
 
     def clear(self) -> None:
         """Reset cache and stats."""

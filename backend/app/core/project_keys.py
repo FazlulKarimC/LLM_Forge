@@ -27,6 +27,8 @@ async def get_sdk_key(credentials: HTTPAuthorizationCredentials | None = Depends
     if key is None or not hmac.compare_digest(key.secret_hash, digest):
         raise denied
     db.info["project_id"] = key.project_id
+    from app.core.diagnostics import bind_context
+    bind_context(project_id=str(key.project_id))
     return key
 
 

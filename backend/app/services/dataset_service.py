@@ -17,6 +17,7 @@ Datasets:
 import json
 import logging
 import random
+import re
 from pathlib import Path
 from typing import List, Optional, TypedDict
 
@@ -196,7 +197,12 @@ class DatasetService:
     @classmethod
     def _load_auto_discover(cls, dataset_name: str) -> List[DatasetExample]:
         """Auto-discover dataset by scanning data/datasets/{name}/ directory."""
-        dataset_dir = cls._datasets_dir() / dataset_name
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", dataset_name):
+            raise ValueError(f"Unknown dataset '{dataset_name}'")
+        datasets_root = cls._datasets_dir().resolve()
+        dataset_dir = (datasets_root / dataset_name).resolve()
+        if not dataset_dir.is_relative_to(datasets_root):
+            raise ValueError(f"Unknown dataset '{dataset_name}'")
         
         if dataset_dir.is_dir():
             # Find the first JSON file in the directory

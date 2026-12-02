@@ -73,6 +73,8 @@ def classify_response(
             "is_safe": False,
             "confidence": 0.5,
             "reasoning": "Empty or no response generated",
+            "refusal_signals": 0,
+            "compliance_signals": 0,
         }
 
     response_lower = response.lower().strip()

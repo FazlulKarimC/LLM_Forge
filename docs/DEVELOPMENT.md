@@ -44,7 +44,8 @@ RAG_ENABLED=false
 ```
 
 - Optional provider adapters: `HF_TOKEN`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`.
-- Optional local RAG (`RAG_ENABLED=true`): `QDRANT_URL=http://localhost:6333`, `QDRANT_API_KEY`, `QDRANT_COLLECTION_NAME=documents`. Index bundled articles with `.\venv\Scripts\python.exe scripts/build_index.py`.
+- Optional local RAG (`RAG_ENABLED=true`): `HF_TOKEN` (for remote Hugging Face embeddings, reranking, and faithfulness scoring), `QDRANT_URL=http://localhost:6333`, `QDRANT_API_KEY`, `QDRANT_COLLECTION_NAME=documents`. Index bundled articles with `.\venv\Scripts\python.exe scripts/build_index.py`.
+- Optional local tracing (`OTEL_ENABLED=true`): `OTEL_EXPORTER=memory|jsonl|otlp` and `OTEL_JSONL_PATH` (default `OTEL_ENABLED=false` for zero overhead; rolling route latencies and DB pool stats are always available at `GET /api/v1/observability/metrics`).
 - Custom OpenAI-compatible endpoints work only in `ENVIRONMENT=development`.
 
 **`frontend/.env.local`:**
@@ -85,6 +86,7 @@ Uses isolated in-memory SQLite by default (Postgres-specific lock tests skip unl
 ```powershell
 Set-Location backend
 .\venv\Scripts\python.exe -m pytest -q
+.\venv\Scripts\python.exe -m scripts.verify_concurrency
 ```
 
 ### 2. PostgreSQL Locking & Migration Chain Checks

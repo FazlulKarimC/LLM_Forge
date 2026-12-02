@@ -7,10 +7,12 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
-context = ContextVar("platform_diagnostic_context", default={})
+context = ContextVar("platform_diagnostic_context", default=None)
 FIELDS = {
     "request_id",
     "project_id",
+    "method",
+    "route",
     "run_id",
     "attempt",
     "stage",
@@ -24,13 +26,25 @@ FIELDS = {
 }
 
 
+def bind_context(**fields) -> None:
+    """Attach allowlisted diagnostic fields to the current request context."""
+    active = context.get()
+    if active is None:
+        active = {}
+        context.set(active)
+    for key, value in fields.items():
+        if key in FIELDS and value is not None:
+            active[key] = str(value) if key.endswith("_id") else value
+
+
 class PlatformFormatter(logging.Formatter):
     def format(self, record):
+        active = context.get() or {}
         payload = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
             "event": record.msg,
-            **{key: value for key, value in context.get().items() if key in FIELDS},
+            **{key: value for key, value in active.items() if key in FIELDS},
         }
         payload.update(
             {

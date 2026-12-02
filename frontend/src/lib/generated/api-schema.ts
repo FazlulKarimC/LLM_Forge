@@ -291,6 +291,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/observability/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observability Metrics
+         * @description Return bounded in-process per-route latencies, error counts, and DB pool telemetry.
+         */
+        get: operations["observability_metrics_api_v1_observability_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/project-keys": {
         parameters: {
             query?: never;
@@ -1267,6 +1287,21 @@ export interface components {
             total_tokens_output: number;
             /** Usage Sources */
             usage_sources?: string[];
+        };
+        /** DatabasePoolStats */
+        DatabasePoolStats: {
+            /** Checked In */
+            checked_in: number | null;
+            /** Checked Out */
+            checked_out: number | null;
+            /** Max Overflow */
+            max_overflow: number | null;
+            /** Overflow */
+            overflow: number | null;
+            /** Pool Class */
+            pool_class: string;
+            /** Pool Size */
+            pool_size: number | null;
         };
         /** EvaluationCapabilities */
         EvaluationCapabilities: {
@@ -2393,6 +2428,27 @@ export interface components {
          * @enum {string}
          */
         RetrievalMethod: "none" | "naive" | "hybrid" | "reranked";
+        /** RouteLatencySummary */
+        RouteLatencySummary: {
+            /** Avg Ms */
+            avg_ms: number;
+            /** Errors 4Xx */
+            errors_4xx: number;
+            /** Errors 5Xx */
+            errors_5xx: number;
+            /** Max Ms */
+            max_ms: number;
+            /** Method */
+            method: string;
+            /** P50 Ms */
+            p50_ms: number;
+            /** P95 Ms */
+            p95_ms: number;
+            /** Requests */
+            requests: number;
+            /** Route */
+            route: string;
+        };
         /**
          * RunGridSummary
          * @description Sparse per-run data for filmstrip/grid views.
@@ -2585,6 +2641,25 @@ export interface components {
             /** Tool Calls */
             tool_calls?: number | null;
         };
+        /** RuntimeMetricsResponse */
+        RuntimeMetricsResponse: {
+            db_pool: components["schemas"]["DatabasePoolStats"];
+            /** Environment */
+            environment: string;
+            /** Routes */
+            routes: components["schemas"]["RouteLatencySummary"][];
+            /** Service */
+            service: string;
+            /** Total Errors 4Xx */
+            total_errors_4xx: number;
+            /** Total Errors 5Xx */
+            total_errors_5xx: number;
+            /** Total Requests */
+            total_requests: number;
+            tracing: components["schemas"]["TracingStatus"];
+            /** Uptime Seconds */
+            uptime_seconds: number;
+        };
         /** SDKSnapshot */
         SDKSnapshot: {
             /** Config */
@@ -2706,6 +2781,15 @@ export interface components {
             tokens_input: number;
             /** Tokens Output */
             tokens_output: number;
+        };
+        /** TracingStatus */
+        TracingStatus: {
+            /** Buffered Spans */
+            buffered_spans: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Exporter */
+            exporter: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3387,6 +3471,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    observability_metrics_api_v1_observability_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeMetricsResponse"];
                 };
             };
         };

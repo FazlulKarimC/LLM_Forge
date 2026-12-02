@@ -150,6 +150,11 @@ def create_application() -> FastAPI:
     )
     
     app.include_router(workspaces.router, prefix=f"{settings.API_V1_PREFIX}/workspaces")
+    if settings.OTEL_ENABLED:
+        from app.core.database import engine
+        from app.core.observability import configure_tracing
+
+        configure_tracing(app, engine)
     return app
 
 

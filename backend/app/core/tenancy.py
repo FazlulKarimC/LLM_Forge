@@ -42,6 +42,8 @@ async def get_project_context(
         raise HTTPException(404, "Project not found")
     project, membership, user = row
     db.info["project_id"] = project.id
+    from app.core.diagnostics import bind_context
+    bind_context(project_id=str(project.id))
     return ProjectContext(project.id, project.organization_id, user.id, membership.role)
 
 

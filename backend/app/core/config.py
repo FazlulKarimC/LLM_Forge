@@ -100,8 +100,11 @@ class Settings(BaseSettings):
     # ----- Logging -----
     LOG_LEVEL: str = "INFO"
 
-    # ----- Observability (Sentry) -----
+    # ----- Observability (Sentry & Optional Tracing) -----
     SENTRY_DSN: str = ""  # Optional: Sentry DSN for error reporting
+    OTEL_ENABLED: bool = False
+    OTEL_EXPORTER: str = "memory"  # memory | jsonl | otlp
+    OTEL_JSONL_PATH: str = ""
 
 
 # Global settings instance

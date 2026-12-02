@@ -1,13 +1,38 @@
 """Actor-scoped dispatch tokens. All fingerprints exclude provider credentials."""
 
+import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import json
 from datetime import timedelta
+from weakref import WeakKeyDictionary
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 from app.models.evaluation_execution import EvaluationIdempotency
 from app.models.evaluation import EvaluationRun
 from app.models.prompt import now
+
+_KEY_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[tuple, asyncio.Lock]] = (
+    WeakKeyDictionary()
+)
+
+
+@asynccontextmanager
+async def idempotency_guard(project_id, token):
+    """Serialize identical in-process idempotency keys cleanly before DB commit."""
+    if token is None:
+        yield
+        return
+    actor, operation, key = token
+    loop = asyncio.get_running_loop()
+    locks = _KEY_LOCKS.setdefault(loop, {})
+    lock_key = (str(project_id), actor, operation, key)
+    lock = locks.get(lock_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        locks[lock_key] = lock
+    async with lock:
+        yield
 
 
 def fingerprint(data):
@@ -45,7 +70,9 @@ async def replay(db, token, data):
             raise HTTPException(
                 409, "Idempotency-Key was already used for a different request"
             )
-        return await db.get(EvaluationRun, row.run_id)
+        return await db.scalar(
+            select(EvaluationRun).where(EvaluationRun.id == row.run_id)
+        )
     return None
 
 

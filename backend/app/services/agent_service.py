@@ -163,7 +163,7 @@ class WikipediaSearchTool(Tool):
             )
         
         # Check cache
-        cache_key = hashlib.md5(query.lower().encode()).hexdigest()
+        cache_key = hashlib.sha256(query.lower().encode()).hexdigest()
         cache_file = self._cache_dir / f"{cache_key}.json"
         
         if cache_file.exists():
@@ -188,7 +188,10 @@ class WikipediaSearchTool(Tool):
                 "format": "json",
             }
             resp = requests.get(
-                self.SEARCH_URL, params=search_params, timeout=10
+                self.SEARCH_URL,
+                params=search_params,
+                headers={"User-Agent": "LlmForge/0.1 (benchmark-tool)"},
+                timeout=10,
             )
             resp.raise_for_status()
             data = resp.json()
@@ -215,7 +218,10 @@ class WikipediaSearchTool(Tool):
                 "format": "json",
             }
             resp = requests.get(
-                self.SEARCH_URL, params=extract_params, timeout=10
+                self.SEARCH_URL,
+                params=extract_params,
+                headers={"User-Agent": "LlmForge/0.1 (benchmark-tool)"},
+                timeout=10,
             )
             resp.raise_for_status()
             pages = resp.json().get("query", {}).get("pages", {})
@@ -330,6 +336,8 @@ class CalculatorTool(Tool):
     
     def _safe_eval(self, expr: str) -> float:
         """Safely evaluate a math expression using AST."""
+        if len(expr) > 256:
+            raise ValueError("Expression exceeds maximum allowed length (256 characters)")
         # Clean up common patterns
         expr = expr.replace("^", "**")  # caret → power
         expr = expr.replace("×", "*").replace("÷", "/")
@@ -341,10 +349,12 @@ class CalculatorTool(Tool):
         
         return self._eval_node(tree.body)
     
-    def _eval_node(self, node: ast.AST) -> float:
+    def _eval_node(self, node: ast.AST, depth: int = 0) -> float:
         """Recursively evaluate an AST node."""
+        if depth > 32:
+            raise ValueError("Expression nesting exceeds maximum depth (32)")
         if isinstance(node, ast.Constant):  # Python 3.8+
-            if isinstance(node.value, (int, float)):
+            if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
                 return float(node.value)
             raise ValueError(f"Unsupported constant: {node.value}")
         
@@ -352,8 +362,8 @@ class CalculatorTool(Tool):
             op_type = type(node.op)
             if op_type not in self._OPS:
                 raise ValueError(f"Unsupported operator: {op_type.__name__}")
-            left = self._eval_node(node.left)
-            right = self._eval_node(node.right)
+            left = self._eval_node(node.left, depth + 1)
+            right = self._eval_node(node.right, depth + 1)
             # Safety: limit power operations
             if op_type == ast.Pow and abs(right) > 100:
                 raise ValueError("Exponent too large (max 100)")
@@ -363,7 +373,7 @@ class CalculatorTool(Tool):
             op_type = type(node.op)
             if op_type not in self._UNARY_OPS:
                 raise ValueError(f"Unsupported unary operator: {op_type.__name__}")
-            operand = self._eval_node(node.operand)
+            operand = self._eval_node(node.operand, depth + 1)
             return self._UNARY_OPS[op_type](operand)
         
         else:
@@ -565,10 +575,11 @@ class ReActAgent:
             result["answer"] = answer_match.group(1).strip()
             return result  # If we have an answer, stop
         
-        # Extract Action: tool_name("input") or tool_name(input)
-        action_match = re.search(
-            r'Action:\s*(\w+)\s*\(\s*["\']?(.*?)["\']?\s*\)',
-            text
+        # Extract Action: tool_name("input"), tool_name('input'), or line-bounded tool_name(input)
+        action_match = (
+            re.search(r'Action:\s*(\w+)\s*\(\s*"([^"]*)"\s*\)', text)
+            or re.search(r"Action:\s*(\w+)\s*\(\s*'([^']*)'\s*\)", text)
+            or re.search(r"Action:\s*(\w+)\s*\((.+)\)\s*(?:\n|$)", text)
         )
         if action_match:
             result["action"] = action_match.group(1).strip()

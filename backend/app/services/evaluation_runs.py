@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.evaluation import EvaluationResult, EvaluationRun
@@ -133,80 +134,90 @@ async def get_run(run_id: UUID, db: AsyncSession):
 
 
 async def submit_results(data: EvaluationSubmission, db: AsyncSession, token=None):
-    from app.services.evaluation_idempotency import replay, remember
+    from app.services.evaluation_idempotency import idempotency_guard, replay, remember
 
-    await lock_project(db, db.info["project_id"])
-    prior = await replay(db, token, data)
-    if prior:
-        return run_response(prior)
-    version = await db.scalar(
-        select(PromptVersion).where(PromptVersion.id == data.prompt_version_id)
-    )
-    if version is None:
-        raise HTTPException(404, "Prompt version not found")
-    prompt = await db.scalar(select(Prompt).where(Prompt.id == version.prompt_id))
-    if prompt is None or prompt.archived:
-        raise HTTPException(409, "Restore the prompt before submitting results")
-    if sorted(result.case_index for result in data.results) != list(
-        range(len(data.results))
-    ):
-        raise HTTPException(
-            422, "Submit sequential case_index values starting from 0 with no duplicates"
+    project_id = db.info["project_id"]
+    async with idempotency_guard(project_id, token):
+        await lock_project(db, project_id)
+        prior = await replay(db, token, data)
+        if prior:
+            return run_response(prior)
+        version = await db.scalar(
+            select(PromptVersion).where(PromptVersion.id == data.prompt_version_id)
         )
-    for result in data.results:
-        if result.error is None and (result.output is None or not result.checks):
+        if version is None:
+            raise HTTPException(404, "Prompt version not found")
+        prompt = await db.scalar(select(Prompt).where(Prompt.id == version.prompt_id))
+        if prompt is None or prompt.archived:
+            raise HTTPException(409, "Restore the prompt before submitting results")
+        if sorted(result.case_index for result in data.results) != list(
+            range(len(data.results))
+        ):
             raise HTTPException(
-                422, "Successful cases require an output and at least one check"
+                422, "Submit sequential case_index values starting from 0 with no duplicates"
             )
-    config = {
-        "source": "sdk_submission",
-        "provider": "external",
-        "model": data.model,
-        "prompt_name": prompt.name,
-        "prompt_version": version.version,
-        "dataset_name": data.dataset_name,
-        "dataset_fingerprint": data.dataset_fingerprint,
-        "scoring_fingerprint": data.scoring_fingerprint,
-        "reporting": "cases",
-        "metrics": data.metrics,
-    }
-    run = EvaluationRun(
-        config=config,
-        prompt_version_id=version.id,
-        status="completed",
-        total=len(data.results),
-        completed=len(data.results),
-        passed=0,
-        errors=0,
-    )
-    db.add(run)
-    await db.flush()
-    for result in data.results:
-        passed = result.error is None and all(check.passed for check in result.checks)
-        run.passed += int(passed)
-        run.errors += int(result.error is not None)
-        record = {
-            "name": result.name or f"Case {result.case_index + 1}",
-            "inputs": result.inputs,
-            "expected_output": result.expected_output,
-            "output": result.output,
-            "error": result.error,
-            "passed": passed,
-            "checks": [
-                {
-                    "kind": "external:" + check.name,
-                    "name": check.name,
-                    **check.model_dump(exclude={"name"}, exclude_none=True),
-                }
-                for check in result.checks
-            ],
-            "latency_ms": result.latency_ms,
-            "tokens_input": result.tokens_input,
-            "tokens_output": result.tokens_output,
+        for result in data.results:
+            if result.error is None and (result.output is None or not result.checks):
+                raise HTTPException(
+                    422, "Successful cases require an output and at least one check"
+                )
+        config = {
+            "source": "sdk_submission",
+            "provider": "external",
+            "model": data.model,
+            "prompt_name": prompt.name,
+            "prompt_version": version.version,
+            "dataset_name": data.dataset_name,
+            "dataset_fingerprint": data.dataset_fingerprint,
+            "scoring_fingerprint": data.scoring_fingerprint,
+            "reporting": "cases",
+            "metrics": data.metrics,
         }
-        db.add(
-            EvaluationResult(run_id=run.id, case_index=result.case_index, data=record)
+        run = EvaluationRun(
+            config=config,
+            prompt_version_id=version.id,
+            status="completed",
+            total=len(data.results),
+            completed=len(data.results),
+            passed=0,
+            errors=0,
         )
-    remember(db, token, data, run)
-    await db.commit()
-    return run_response(run)
+        db.add(run)
+        await db.flush()
+        for result in data.results:
+            passed = result.error is None and all(check.passed for check in result.checks)
+            run.passed += int(passed)
+            run.errors += int(result.error is not None)
+            record = {
+                "name": result.name or f"Case {result.case_index + 1}",
+                "inputs": result.inputs,
+                "expected_output": result.expected_output,
+                "output": result.output,
+                "error": result.error,
+                "passed": passed,
+                "checks": [
+                    {
+                        "kind": "external:" + check.name,
+                        "name": check.name,
+                        **check.model_dump(exclude={"name"}, exclude_none=True),
+                    }
+                    for check in result.checks
+                ],
+                "latency_ms": result.latency_ms,
+                "tokens_input": result.tokens_input,
+                "tokens_output": result.tokens_output,
+            }
+            db.add(
+                EvaluationResult(run_id=run.id, case_index=result.case_index, data=record)
+            )
+        remember(db, token, data, run)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            if token is not None:
+                prior = await replay(db, token, data)
+                if prior:
+                    return run_response(prior)
+            raise
+        return run_response(run)

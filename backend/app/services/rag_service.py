@@ -2,8 +2,8 @@
 RAG Service
 
 Retrieval-Augmented Generation pipeline.
-All model operations (embeddings, reranking, NLI) use HuggingFace Inference API.
-Vector storage uses Qdrant Cloud (free tier).
+All model operations (embeddings, reranking, NLI) use remote HuggingFace Inference API (HF_TOKEN required; no local model download).
+Vector storage uses Qdrant (local by default when RAG_ENABLED=true).
 Keyword search uses BM25 (rank-bm25, ~20KB dependency).
 
 Architecture:
@@ -22,6 +22,8 @@ from typing import List, Optional, Dict, Tuple
 import numpy as np
 from huggingface_hub import InferenceClient
 from tenacity import retry, stop_after_attempt, wait_exponential
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +79,10 @@ class ChunkingService:
         Returns:
             List of Chunk objects
         """
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        if overlap < 0 or overlap >= chunk_size:
+            raise ValueError("overlap must be >= 0 and smaller than chunk_size")
         all_chunks = []
         chunk_id = 0
 
@@ -136,7 +142,10 @@ class EmbeddingService:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self._api_key = api_key or self._get_api_key()
         self._model = model or self.DEFAULT_MODEL
-        self._client = InferenceClient(token=self._api_key)
+        self._client = InferenceClient(
+            token=self._api_key,
+            timeout=settings.BENCHMARK_CALL_TIMEOUT_SECONDS,
+        )
 
     @staticmethod
     def _get_api_key() -> str:
@@ -186,9 +195,9 @@ class EmbeddingService:
 
 class QdrantStore:
     """
-    Vector store using Qdrant Cloud.
+    Vector store backed by Qdrant (local by default when RAG_ENABLED=true).
     
-    Free tier: 1GB forever cluster, ~1M vectors.
+    Vector store backed by Qdrant (local by default when RAG_ENABLED=true).
     """
 
     def __init__(
@@ -207,6 +216,7 @@ class QdrantStore:
         self._client = QdrantClient(
             url=self._url,
             api_key=self._api_key if self._api_key else None,
+            timeout=settings.BENCHMARK_CALL_TIMEOUT_SECONDS,
         )
 
     def ensure_collection(self, vector_size: int = 384):
@@ -374,7 +384,10 @@ class CrossEncoderReranker:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self._api_key = api_key or self._get_api_key()
         self._model = model or self.DEFAULT_MODEL
-        self._client = InferenceClient(token=self._api_key)
+        self._client = InferenceClient(
+            token=self._api_key,
+            timeout=settings.BENCHMARK_CALL_TIMEOUT_SECONDS,
+        )
 
     @staticmethod
     def _get_api_key() -> str:
@@ -441,7 +454,10 @@ class FaithfulnessScorer:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self._api_key = api_key or self._get_api_key()
         self._model = model or self.DEFAULT_MODEL
-        self._client = InferenceClient(token=self._api_key)
+        self._client = InferenceClient(
+            token=self._api_key,
+            timeout=settings.BENCHMARK_CALL_TIMEOUT_SECONDS,
+        )
 
     @staticmethod
     def _get_api_key() -> str:

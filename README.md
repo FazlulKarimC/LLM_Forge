@@ -1,16 +1,17 @@
 # LlmForge
 
-**LlmForge** is a full-stack prompt engineering, local SDK evaluation, and LLM benchmarking platform built around a lightweight hosted control plane and local heavy compute.
+**LlmForge** is a full-stack prompt governance, decoupled local SDK evaluation, and multi-tenant control plane built for constrained hosting plus local developer compute.
 
-It gives you a clean workspace to version prompts with immutable snapshots and release labels, run heavy evaluations on your own hardware through the Python SDK, push summary or per-case results to a central PostgreSQL dashboard, and run bounded multi-provider reasoning benchmarks (Naive, Chain-of-Thought, and ReAct).
+It centers on four production-oriented engineering workflows: immutable SHA-256 prompt versioning with ETag-cached Python SDK delivery, idempotent local and per-case SDK evaluation gates with statistical regression checks, Postgres-backed multi-tenancy with scoped project API keys and lightweight runtime observability, plus bounded diagnostic reasoning benchmarks (`/experiments`) for Naive, Chain-of-Thought, and ReAct comparisons.
 
 ---
 
 ## What Problems LlmForge Solves
 
-1. **Prompt drift across codebases:** Hardcoded prompt strings lose history and risk silent regressions. LlmForge stores immutable SHA-256 prompt versions (`text` and role-preserving `chat` templates), decouples stable code references via mutable release labels (`production`, `staging`, custom, plus `latest`), and serves snapshots to the SDK with ETag caching.
-2. **Evaluating private or large suites without expensive cloud infra:** Instead of executing bulky model pipelines on limited free-tier cloud workers, the Python SDK evaluates your model or agent locally and uploads either **content-free CI gate summaries** or **per-case evaluation records** to LlmForge for dashboard comparison.
-3. **Comparing reasoning & model strategies systematically:** Built-in experiment benchmarking compares Naive, Chain-of-Thought (CoT), and ReAct runs across 5 selectable provider adapters with reproducible manifests, deterministic graders, statistical comparisons (Wilson CIs, McNemar's test, Cohen's *h*), and frozen regression baselines.
+1. **Prompt drift across codebases:** Hardcoded prompt strings lose history and risk silent regressions. LlmForge stores immutable SHA-256 prompt versions (`text` and role-preserving `chat` templates), decouples stable code references via mutable release labels (`production`, `staging`, custom, plus `latest`), and serves snapshots to the Python SDK with conditional `If-None-Match` ETag caching.
+2. **Evaluating private or large suites without cloud workers:** Instead of executing bulky model or RAG pipelines on free-tier servers, the Python SDK evaluates your model or agent locally and uploads either **content-free CI gate summaries (`<= 64 KB`)** or **per-case evaluation records (`<= 100` cases / `1 MB`)** behind 24-hour `Idempotency-Key` protection.
+3. **Multi-tenant isolation & runtime visibility on a single database:** Clerk RS256 sessions map to PostgreSQL workspaces with SQLAlchemy session-level project isolation, while SHA-256 project keys enforce 4 explicit scopes. Structured JSON request logs, bounded per-route `p50`/`p95` latencies, DB connection-pool stats, and optional local OpenTelemetry spans keep the control plane observable with zero paid APM.
+4. **Systematic diagnostic benchmarking (`/experiments`):** Compares Naive, Chain-of-Thought (CoT), and bounded ReAct runs across 5 selectable provider adapters (`hf_api`, `openrouter`, `groq`, `custom` dev-only, `mock`) with frozen attempt manifests, deterministic graders, statistical comparisons (Wilson CIs, McNemar's test, Cohen's *h*), and pinned regression baselines.
 
 ---
 
@@ -23,16 +24,17 @@ It gives you a clean workspace to version prompts with immutable snapshots and r
 - **Local SDK Evaluations & Dashboard Inspection (`/evaluations`)**
   - **Summary-only gate (`evaluate_local` / `submit_local_evaluation` / CLI `llmforge evaluate-local` & `check`):** Executes callbacks locally, writes the full detailed report to disk, and uploads only prompt version ID, SHA-256 dataset/scoring fingerprints, counts, and up to 20 finite metrics (`<= 64,000` bytes) via idempotency-protected `POST /api/v1/sdk/evaluations/local-reports`.
   - **Per-case results (`submit_evaluation`):** Uploads locally evaluated outputs, checks, optional inputs/expected outputs, latency, and token usage (up to 100 cases / 1 MB) via `POST /api/v1/sdk/evaluations/submissions` without requiring hosted dataset storage—enabling per-case inspection and side-by-side improved/regressed diffing in the dashboard.
-- **Structured Reasoning Benchmarks (`/experiments`)**
-  - Reasoning strategies: **Naive**, **Chain-of-Thought (CoT)** with few-shot examples, and **ReAct** multi-step tool agents (`wikipedia_search`, `calculator`, plus optional `retrieval` when `RAG_ENABLED=true`).
+- **Multi-Tenant Workspace, Scoped Keys & Runtime Observability (`/settings`, `/api/v1/observability/metrics`)**
+  - Clerk RS256 session authentication mapped to PostgreSQL `users`, `organizations`, `organization_memberships`, and `projects` (`X-Project-ID` session-level ORM scoping).
+  - SHA-256 hashed project API keys with explicit granular scopes (`prompts:read`, `prompts:write`, `evaluations:read`, `evaluations:write`).
+  - Allowlisted JSON request logs (`request_id`, `method`, matched `route`, `status_code`, `duration_ms`, `project_id`), rolling per-route `p50`/`p95` latencies, SQLAlchemy pool utilization metrics, and optional `OTEL_ENABLED` span recording (`memory`, `jsonl`, or `otlp`).
+- **Diagnostic Reasoning Benchmarks (`/experiments`)**
+  - Bounded in-process comparison harness supporting **Naive**, **Chain-of-Thought (CoT)** with few-shot examples, and **ReAct** tool agents (`wikipedia_search`, `calculator`, plus optional `retrieval` when `RAG_ENABLED=true`).
   - User-selectable **Provider Adapters**: Hugging Face Inference API, OpenRouter, Groq, Custom OpenAI-compatible endpoints (development-only, SSRF-validated), and deterministic `MockEngine`. Setting `provider="auto"` selects the first configured server adapter (`HF -> OpenRouter -> Groq`).
   - Bundled diagnostic benchmarks (`sample`, `trivia_qa`, `commonsense_qa`, `multi_hop`, `math_reasoning`, `knowledge_base`, `react_bench`, `prompt_injection`, `jailbreak`, `edge_cases`).
   - Attempt-level provenance (`ExperimentAttempt`, `Result`), deterministic graders (`GraderEngine`), statistical regression gates against pinned baselines, JSON/JSONL streaming export, and optional sampled LLM-as-a-judge scoring.
 - **Local-Only Hybrid RAG (`RAG_ENABLED=true`)**
-  - Disabled by default (`RAG_ENABLED=false`) on free hosting and advertised live via `GET /api/v1/capabilities`. When enabled locally alongside Qdrant, supports chunking, dense Qdrant search, BM25 lexical search, Reciprocal Rank Fusion (RRF), cross-encoder reranking, and NLI-proxy faithfulness scoring.
-- **Multi-Tenant Workspace & Scoped Keys (`/settings`)**
-  - Clerk RS256 session authentication mapped to PostgreSQL `users`, `organizations`, `organization_memberships`, and `projects` (`X-Project-ID` isolation).
-  - SHA-256 hashed project API keys with explicit granular scopes (`prompts:read`, `prompts:write`, `evaluations:read`, `evaluations:write`).
+  - Disabled by default (`RAG_ENABLED=false`) on free hosting and advertised live via `GET /api/v1/capabilities`. When enabled locally alongside Qdrant and `HF_TOKEN`, combines word chunking, remote Hugging Face Inference API embeddings (`sentence-transformers/all-MiniLM-L6-v2`) stored in Qdrant, `rank-bm25` sparse search merged with normalized score deduplication, HF cross-encoder reranking, and NLI-proxy faithfulness scoring (no local embedding model downloads).
 
 ---
 
@@ -58,17 +60,17 @@ LlmForge is designed to run cleanly within free-tier hosting constraints plus lo
                   v                                               v
          +--------+------------------------+             +--------+---------+
          |    Neon PostgreSQL (Single DB)  |             |   Local Qdrant   |
-         |    18 tables · Alembic          |             |   + Embeddings   |
+         |    18 tables · Alembic          |             |  + HF API Embed  |
          +---------------------------------+             +------------------+
 ```
 
 | Layer | Technology | Role |
 | --- | --- | --- |
 | **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS v4, TanStack Query, Clerk | Workspace management, Prompt Workbench, Evaluation diff viewer, Benchmark Studio |
-| **Backend** | FastAPI, Python 3.12, Async SQLAlchemy 2, Pydantic v2, Alembic, SciPy/statsmodels | Control plane, auth/scoping, benchmark orchestrator, grading & statistical math |
+| **Backend** | FastAPI, Python 3.12, Async SQLAlchemy 2, Pydantic v2, Alembic, SciPy/statsmodels | Control plane, auth/scoping, runtime metrics/tracing, benchmark orchestrator, grading & math |
 | **Database** | PostgreSQL (NeonDB in production, SQLite in unit tests) | Single persistent state store (no Redis, no external broker) |
 | **SDK / CLI** | `llmforge-sdk` (Python 3.10+, synchronous `httpx`, Pydantic) | Prompt fetching/caching, local evaluation execution, CI gate CLI, result upload |
-| **RAG (Optional)** | Qdrant + `qdrant-client`, `rank-bm25`, `sentence-transformers` | Local-only dense + sparse hybrid retrieval (`RAG_ENABLED=true`) |
+| **RAG (Optional)** | Qdrant (`qdrant-client`), `rank-bm25`, Hugging Face Inference API (`HF_TOKEN`) | Local-only dense (Qdrant) + sparse (BM25) retrieval & remote HF reranking (`RAG_ENABLED=true`) |
 
 ---
 
@@ -141,6 +143,6 @@ For full architecture contracts, database schema details, testing commands, and 
 
 ## Current Limitations
 
-- **Observability is trace-free:** LlmForge records per-case inputs/outputs and **ReAct step traces** (`Thought` / `Action` / `Observation`), plus structured request-ID server logs. It does **not** implement OpenTelemetry/distributed span waterfalls or live production traffic tracing (Sentry tracing is disabled).
-- **Bounded single-process benchmark execution:** Benchmarks run inline via FastAPI `BackgroundTasks` inside the API process (`1` global reservation slot, `20` cases / `20` calls max by default, `5` ReAct cases / `3` iterations). A server restart can strand an active attempt (committed per-case rows remain preserved).
-- **Local-only RAG & local heavy evaluations:** Hosted deployments keep `RAG_ENABLED=false` and have no hosted dataset storage or server-side evaluation generator/runner—heavy evaluation runs live in the Python SDK.
+- **Zero external APM infrastructure:** LlmForge provides structured allowlisted JSON request logs (`request_id`, `route`, `project_id`, `duration_ms`), an authenticated runtime metrics endpoint (`/api/v1/observability/metrics` with rolling `p50`/`p95` latencies and DB pool stats), ReAct agent step traces, and optional `OTEL_ENABLED` span recording (`memory`/`jsonl`/`otlp`), without hosting a multi-service Grafana/APM stack or tracing live production app traffic.
+- **Bounded single-process benchmark execution:** Benchmarks run inline via FastAPI `BackgroundTasks` inside the API process (`1` global reservation slot, `20` cases / `20` calls max by default, `5` ReAct cases / `3` iterations). Committed per-case rows remain preserved if interrupted, and `reconcile_stranded_benchmarks()` marks orphaned active attempts failed on startup.
+- **Local-only RAG & local heavy evaluations:** Hosted deployments keep `RAG_ENABLED=false` (local RAG uses Qdrant + `rank-bm25` + `HF_TOKEN` Inference API) and have no hosted dataset storage or server-side evaluation runner—heavy evaluation runs execute in the Python SDK.

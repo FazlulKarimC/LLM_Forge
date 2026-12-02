@@ -260,10 +260,6 @@ export interface ProfileData {
         max_size?: number;
         total_latency_saved_ms?: number;
     };
-    batch_stats: {
-        batches_processed?: number;
-        total_prompts_batched?: number;
-    };
     total_wall_time_ms?: number;
 }
 

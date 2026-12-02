@@ -218,11 +218,14 @@ async def run_experiment(
         await service.preflight(experiment)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    try:
-        expected_attempt = await service.queue_for_execution(experiment_id)
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    await db.commit()
+    from app.services.benchmark_execution import admission_lock
+
+    async with admission_lock():
+        try:
+            expected_attempt = await service.queue_for_execution(experiment_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        await db.commit()
     
     background_tasks.add_task(
         _execute_inline,

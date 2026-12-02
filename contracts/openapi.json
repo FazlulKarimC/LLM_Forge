@@ -786,6 +786,79 @@
         "title": "CostMetrics",
         "type": "object"
       },
+      "DatabasePoolStats": {
+        "properties": {
+          "checked_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked In"
+          },
+          "checked_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Out"
+          },
+          "max_overflow": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Overflow"
+          },
+          "overflow": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overflow"
+          },
+          "pool_class": {
+            "title": "Pool Class",
+            "type": "string"
+          },
+          "pool_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Size"
+          }
+        },
+        "required": [
+          "pool_class",
+          "pool_size",
+          "checked_in",
+          "checked_out",
+          "overflow",
+          "max_overflow"
+        ],
+        "title": "DatabasePoolStats",
+        "type": "object"
+      },
       "EvaluationCapabilities": {
         "properties": {
           "benchmark_providers": {
@@ -3362,6 +3435,59 @@
         "title": "RetrievalMethod",
         "type": "string"
       },
+      "RouteLatencySummary": {
+        "properties": {
+          "avg_ms": {
+            "title": "Avg Ms",
+            "type": "number"
+          },
+          "errors_4xx": {
+            "title": "Errors 4Xx",
+            "type": "integer"
+          },
+          "errors_5xx": {
+            "title": "Errors 5Xx",
+            "type": "integer"
+          },
+          "max_ms": {
+            "title": "Max Ms",
+            "type": "number"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "p50_ms": {
+            "title": "P50 Ms",
+            "type": "number"
+          },
+          "p95_ms": {
+            "title": "P95 Ms",
+            "type": "number"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "route",
+          "requests",
+          "errors_4xx",
+          "errors_5xx",
+          "p50_ms",
+          "p95_ms",
+          "avg_ms",
+          "max_ms"
+        ],
+        "title": "RouteLatencySummary",
+        "type": "object"
+      },
       "RunGridSummary": {
         "description": "Sparse per-run data for filmstrip/grid views.\n\nOmits heavy text fields (prompt, raw_output, expected_output) and\nlarge nested objects (agent_trace, retrieved_chunks) to reduce\npayload size on initial detail page load.",
         "properties": {
@@ -4143,6 +4269,60 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "RuntimeMetricsResponse": {
+        "properties": {
+          "db_pool": {
+            "$ref": "#/components/schemas/DatabasePoolStats"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLatencySummary"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "total_errors_4xx": {
+            "title": "Total Errors 4Xx",
+            "type": "integer"
+          },
+          "total_errors_5xx": {
+            "title": "Total Errors 5Xx",
+            "type": "integer"
+          },
+          "total_requests": {
+            "title": "Total Requests",
+            "type": "integer"
+          },
+          "tracing": {
+            "$ref": "#/components/schemas/TracingStatus"
+          },
+          "uptime_seconds": {
+            "title": "Uptime Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "service",
+          "environment",
+          "uptime_seconds",
+          "total_requests",
+          "total_errors_4xx",
+          "total_errors_5xx",
+          "routes",
+          "db_pool",
+          "tracing"
+        ],
+        "title": "RuntimeMetricsResponse",
+        "type": "object"
+      },
       "SDKSnapshot": {
         "properties": {
           "config": {
@@ -4487,6 +4667,29 @@
           "tokens_output"
         ],
         "title": "TokenUsage",
+        "type": "object"
+      },
+      "TracingStatus": {
+        "properties": {
+          "buffered_spans": {
+            "title": "Buffered Spans",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "exporter": {
+            "title": "Exporter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "exporter",
+          "buffered_spans"
+        ],
+        "title": "TracingStatus",
         "type": "object"
       },
       "ValidationError": {
@@ -6038,6 +6241,33 @@
         "summary": "Set Baseline",
         "tags": [
           "Experiments"
+        ]
+      }
+    },
+    "/api/v1/observability/metrics": {
+      "get": {
+        "description": "Return bounded in-process per-route latencies, error counts, and DB pool telemetry.",
+        "operationId": "observability_metrics_api_v1_observability_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeMetricsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Observability Metrics",
+        "tags": [
+          "Platform"
         ]
       }
     },

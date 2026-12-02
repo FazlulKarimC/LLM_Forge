@@ -203,7 +203,6 @@ async def get_profile(
                 "message": "No optimization data. Run with profiling enabled.",
                 "profiling_summary": {},
                 "cache_stats": {},
-                "batch_stats": {},
                 "total_wall_time_ms": None,
             }
         )
@@ -213,7 +212,6 @@ async def get_profile(
             "experiment_id": str(experiment_id),
             "profiling_summary": optimization.get("profiling_summary", {}),
             "cache_stats": optimization.get("cache_stats", {}),
-            "batch_stats": optimization.get("batch_stats", {}),
             "total_wall_time_ms": optimization.get("total_wall_time_ms"),
         }
     )

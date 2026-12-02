@@ -22,7 +22,7 @@ LlmForge separates a **lightweight hosted control plane** from **local heavy exe
 
 Optional local RAG (`RAG_ENABLED=true`):
 ```text
-[FastAPI Backend (Local)] ---> Qdrant (http://localhost:6333) + BM25 + Cross-Encoder Reranker
+[FastAPI Backend (Local)] ---> Qdrant (http://localhost:6333) + BM25 + HF Inference API (Embeddings / Rerank / NLI)
 ```
 
 No Redis queue, external message broker, separate worker dyno, or hosted object store is used.
@@ -112,6 +112,26 @@ BackgroundTasks -> `_execute_inline(experiment_id, ..., expected_attempt)`
    |-- Finally: releases global `benchmark_reservations` slot (after draining any issued worker thread)
 ```
 
+### 4.4 Lightweight Runtime Observability & Concurrency Hardening
+
+1. **Allowlisted Request Logs & Project Context (`middleware.py`, `diagnostics.py`):**
+   - `RequestContextMiddleware` assigns a per-request UUID (`request_id`) and resolves the matched FastAPI route template (`route.path` rather than raw path arguments) after handler completion.
+   - `bind_context(project_id=...)` updates a mutable per-request diagnostic dictionary created in `middleware.py` so `project_id` propagates cleanly across Starlette `BaseHTTPMiddleware` task boundaries into both inner service logs and `http_request_completed` / `http_request_failed` JSON records while stripping secrets (`lf_live_*`, prompts, outputs).
+2. **In-Process Metrics & DB Pool Telemetry (`observability.py`, `GET /api/v1/observability/metrics`):**
+   - `RuntimeMetricsCollector` maintains a bounded `deque(maxlen=256)` per `(method, route)` protected by a lock, computing rolling `p50_ms`, `p95_ms`, `avg_ms`, `max_ms`, and `4xx`/`5xx` counts.
+   - `get_db_pool_stats(engine)` inspects SQLAlchemy's underlying `QueuePool` (`pool_size`, `checked_in`, `checked_out`, `overflow`, `max_overflow`) without opening extra database connections.
+3. **Optional Local Tracing (`OTEL_ENABLED=true`):**
+   - Disabled (`OTEL_ENABLED=false`) by default for zero overhead. When enabled, `configure_tracing(app, engine)` records HTTP route spans and SQL-verb (`SELECT`/`INSERT`/`UPDATE`/`DELETE`) client spans—excluding query values and bound parameters—to an in-memory ring buffer (`200` spans), an optional JSONL file (`OTEL_EXPORTER=jsonl`), or an OTLP exporter if OpenTelemetry SDK packages are present.
+4. **Concurrency & Race Hardening:**
+   - **Idempotency serialization:** `idempotency_guard` serializes identical `(project_id, actor, operation, key)` requests in-process while `lock_project` + `IntegrityError` recovery prevent duplicate `Idempotency-Key` races from returning `500` on either SQLite or PostgreSQL.
+   - **Benchmark slot serialization:** `admission_lock()` serializes `queue_for_execution` through `db.commit()` alongside `EvaluationCapacity(id=1)` `FOR UPDATE`, ensuring `1` admitted run and fast `429` (`Retry-After: 30`) responses under concurrent contention.
+   - **Event-loop safety (`BudgetedEngine.check`):** Verifies the target loop is open/running before calling `run_coroutine_threadsafe(..., timeout=10)`, runs outside `self.lock`, and cancels stalled futures before raising `ExecutionInterrupted`.
+5. **Verified Concurrency & Race Outcomes (`.\venv\Scripts\python.exe -m scripts.verify_concurrency`, plus `tests/test_evaluation_postgres.py`):**
+   - `POST /api/v1/sdk/evaluations/local-reports` (`10` concurrent identical `Idempotency-Key`, plus mismatch check): `10/10` returned `201`, `1` `EvaluationRun` created, `0` `500`s; mismatched body returned `409`.
+   - `POST /api/v1/sdk/evaluations/submissions` (`10` concurrent identical `Idempotency-Key`, plus mismatch check): `10/10` returned `201`, `1` `EvaluationRun` created, `0` `500`s; mismatched body returned `409`.
+   - `GET /api/v1/sdk/prompts/ConcPrompt?label=latest` (`25` concurrent uncached `200` vs `25` concurrent conditional `If-None-Match` `304`): `25/25` `200` (`p50=142.93ms`, `p95=144.07ms`), `25/25` `304` (`p50=192.2ms`, `p95=194.48ms`; under single-connection SQLite `StaticPool`, concurrent coroutine queueing dominates client wall time while `304` eliminates JSON response payload transfer).
+   - `POST /api/v1/experiments/{id}/run` (`8` concurrent runs against `1`-slot global mutex): `1` admitted (`200`) and `7` rejected (`429` with `Retry-After: 30`).
+
 ---
 
 ## 5. Key Engineering Decisions & Tradeoffs
@@ -137,10 +157,10 @@ Default application bounds (advertised live by `GET /api/v1/capabilities`):
 | Case retention caps | Max `64 KB` per stored case record (`8 KB` prompt/output, `16 KB` agent trace), max `2 MB` per attempt, max `100 MB` & `100` retained attempts per project |
 | Local summary reports | Max `64,000` original request bytes (enforced pre-JSON), `1–1,000,000` logical count, up to `20` finite metrics |
 | Per-case SDK submissions | Max `100` case results per run, `<= 1 MB` payload, no server-side execution |
-| RAG execution | `RAG_ENABLED=false` by default (hosted); requires `RAG_ENABLED=true` and Qdrant locally |
+| RAG execution | `RAG_ENABLED=false` by default (hosted); requires `RAG_ENABLED=true`, `HF_TOKEN`, and Qdrant locally |
 
 **Explicitly Unsupported:**
-- Generic OpenTelemetry / distributed tracing across external microservices (Sentry performance tracing is disabled; observability consists of ReAct traces, per-case I/O inspection, and request-ID JSON logging).
+- Always-on external paid APM infrastructure or production application traffic tracing (Sentry tracing is disabled; telemetry uses allowlisted request logs, `/api/v1/observability/metrics`, ReAct traces, and optional `OTEL_ENABLED` HTTP/SQL-verb spans).
 - Multi-worker background scheduling, cron-triggered evaluations, or automatic paid retry/resume after container restart.
 - Server-hosted dataset management, browser-based arbitrary Python evaluator code execution, or human review queues.
 - Cross-tenant RBAC admin panels (Clerk workspace bootstrap creates single-owner personal workspaces; additional org/project creation is manual via `/settings`).

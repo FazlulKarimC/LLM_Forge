@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 from datetime import datetime, timedelta, timezone
 from threading import Event, Lock
 import time
+from weakref import WeakKeyDictionary
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -21,6 +23,21 @@ class ExecutionInterrupted(Exception):
 
 class BenchmarkBudgetExceeded(Exception):
     """The attempt reached its explicit call or time budget."""
+
+
+_ADMISSION_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    WeakKeyDictionary()
+)
+
+
+def admission_lock() -> asyncio.Lock:
+    """Serialize in-process benchmark admission across both Postgres and SQLite."""
+    loop = asyncio.get_running_loop()
+    lock = _ADMISSION_LOCKS.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _ADMISSION_LOCKS[loop] = lock
+    return lock
 
 
 async def run_blocking(function, *args):
@@ -42,7 +59,7 @@ async def run_blocking(function, *args):
                 continue  # Repeated cancellation still cannot stop the thread.
             except Exception:
                 break
-        if not task.cancelled():
+        if task.done() and not task.cancelled():
             task.exception()  # Consume an error received while draining.
         raise cancellation
 
@@ -131,43 +148,53 @@ async def reconcile_stranded_benchmarks(db) -> int:
     from app.schemas.experiment import ExperimentStatus
 
     now = utcnow()
-    active_experiments = (
-        await db.scalars(
-            select(Experiment).where(
-                Experiment.deleted_at.is_(None),
-                Experiment.status.in_((ExperimentStatus.QUEUED, ExperimentStatus.RUNNING)),
+    try:
+        # Acquire capacity mutex when present so concurrent startups serialize cleanly.
+        await db.scalar(
+            select(EvaluationCapacity)
+            .where(EvaluationCapacity.id == 1)
+            .with_for_update()
+        )
+        active_experiments = (
+            await db.scalars(
+                select(Experiment).where(
+                    Experiment.deleted_at.is_(None),
+                    Experiment.status.in_((ExperimentStatus.QUEUED, ExperimentStatus.RUNNING)),
+                )
             )
-        )
-    ).all()
-    reconciled = 0
-    for exp in active_experiments:
-        reservation = await db.scalar(
-            select(BenchmarkReservation).where(
-                BenchmarkReservation.kind == "benchmark",
-                BenchmarkReservation.resource_id == str(exp.id),
-                BenchmarkReservation.attempt == exp.current_attempt,
+        ).all()
+        reconciled = 0
+        for exp in active_experiments:
+            reservation = await db.scalar(
+                select(BenchmarkReservation).where(
+                    BenchmarkReservation.kind == "benchmark",
+                    BenchmarkReservation.resource_id == str(exp.id),
+                    BenchmarkReservation.attempt == exp.current_attempt,
+                )
             )
-        )
-        is_stranded = (
-            reservation is None
-            or reservation.released_at is not None
-            or aware(reservation.expires_at) <= now
-        )
-        if not is_stranded:
-            continue
-        exp.status = ExperimentStatus.FAILED
-        exp.completed_at = now
-        exp.error_message = "Execution interrupted by server restart; completed cases were kept"
-        attempt_row = await db.get(ExperimentAttempt, (exp.id, exp.current_attempt))
-        if attempt_row is not None:
-            attempt_row.status = "failed"
-            attempt_row.completed_at = now
-        if reservation is not None and reservation.released_at is None:
-            reservation.released_at = now
-        reconciled += 1
-    if reconciled:
-        await db.commit()
-    return reconciled
+            is_stranded = (
+                reservation is None
+                or reservation.released_at is not None
+                or aware(reservation.expires_at) <= now
+            )
+            if not is_stranded:
+                continue
+            exp.status = ExperimentStatus.FAILED
+            exp.completed_at = now
+            exp.error_message = "Execution interrupted by server restart; completed cases were kept"
+            attempt_row = await db.get(ExperimentAttempt, (exp.id, exp.current_attempt))
+            if attempt_row is not None:
+                attempt_row.status = "failed"
+                attempt_row.completed_at = now
+            if reservation is not None and reservation.released_at is None:
+                reservation.released_at = now
+            reconciled += 1
+        if reconciled:
+            await db.commit()
+        return reconciled
+    except Exception:
+        await db.rollback()
+        raise
 
 
 class BudgetedEngine:
@@ -204,13 +231,29 @@ class BudgetedEngine:
                 "Benchmark time budget reached; completed cases were kept"
             )
         if self.ensure_active:
-            asyncio.run_coroutine_threadsafe(self.ensure_active(), self.loop).result(
-                timeout=10
-            )
+            if self.loop.is_closed() or not self.loop.is_running():
+                raise ExecutionInterrupted("Execution event loop is no longer running")
+            future = asyncio.run_coroutine_threadsafe(self.ensure_active(), self.loop)
+            try:
+                future.result(timeout=10)
+            except concurrent.futures.TimeoutError as exc:
+                future.cancel()
+                raise ExecutionInterrupted(
+                    "Timed out verifying active benchmark attempt"
+                ) from exc
+            except (concurrent.futures.CancelledError, RuntimeError) as exc:
+                raise ExecutionInterrupted("Execution event loop interrupted") from exc
 
     def generate(self, prompt, config):
+        # Verify active state outside self.lock so cross-thread checks never stall callers.
+        self.check()
         with self.lock:
-            self.check()
+            if self.stop_requested.is_set():
+                raise ExecutionInterrupted("Execution was cancelled")
+            if time.monotonic() >= self.deadline:
+                raise BenchmarkBudgetExceeded(
+                    "Benchmark time budget reached; completed cases were kept"
+                )
             if len(prompt.encode()) > 8 * 1024:
                 raise BenchmarkBudgetExceeded("Compiled prompt exceeds the 8 KiB hosted input budget")
             if self.calls >= self.max_calls:
